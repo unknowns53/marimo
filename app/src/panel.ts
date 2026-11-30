@@ -374,7 +374,7 @@ function renderLimits(container: HTMLElement, line: LimitLine, icons: AppIcons, 
 
 // 歯車の字（⚙）は絵文字として描くフォントがあり、パネルの文字色に揃わないので、currentColor の SVG で描く。
 const GEAR_SVG =
-  '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.3 2h3.4l.5 2.6a7.6 7.6 0 0 1 1.9 1.1l2.5-.9 1.7 2.9-2 1.8a7.7 7.7 0 0 1 0 2.2l2 1.8-1.7 2.9-2.5-.9a7.6 7.6 0 0 1-1.9 1.1l-.5 2.6h-3.4l-.5-2.6a7.6 7.6 0 0 1-1.9-1.1l-2.5.9-1.7-2.9 2-1.8a7.7 7.7 0 0 1 0-2.2l-2-1.8 1.7-2.9 2.5.9a7.6 7.6 0 0 1 1.9-1.1zM12 8.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z"/></svg>';
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.03 4.66L10.44 2.12L13.56 2.12L13.97 4.66L15.8 5.42L17.88 3.91L20.09 6.12L18.58 8.2L19.34 10.03L21.88 10.44L21.88 13.56L19.34 13.97L18.58 15.8L20.09 17.88L17.88 20.09L15.8 18.58L13.97 19.34L13.56 21.88L10.44 21.88L10.03 19.34L8.2 18.58L6.12 20.09L3.91 17.88L5.42 15.8L4.66 13.97L2.12 13.56L2.12 10.44L4.66 10.03L5.42 8.2L3.91 6.12L6.12 3.91L8.2 5.42ZM12 8.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z"/></svg>';
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
