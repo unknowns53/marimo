@@ -690,22 +690,35 @@ body {
   text-box: trim-both cap alphabetic;
 }
 
-/* 利用制限の値は左に詰めて右端が空くので、そこに設定のウィンドウを開くボタンを置く。 */
+/* 利用制限の値は左に詰めて右端が空くので、そこに設定のウィンドウを開くボタンを置く。ボタンの箱は欄の高さに合わせ、
+   歯車とホバーの背景はそれより大きく描いて上下にはみ出させる。箱を大きくすると欄が二本のバーより高くなる。
+   はみ出す量は、欄の上の余白とパネルの下の余白（どちらも 4u）に収める。 */
 .limit-settings {
-  display: flex;
+  position: relative;
   flex: none;
-  align-items: center;
-  justify-content: center;
-  align-self: center;
-  width: calc(20 * var(--u));
-  height: calc(20 * var(--u));
+  align-self: stretch;
+  width: calc(16 * var(--u));
   padding: 0;
   border: none;
-  border-radius: calc(5 * var(--u));
   background: transparent;
   color: var(--panel-fg);
   opacity: 0.7;
   cursor: pointer;
+}
+
+.limit-settings::before,
+.limit-settings svg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.limit-settings::before {
+  content: "";
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+  border-radius: calc(5 * var(--u));
 }
 
 .limit-settings svg {
@@ -714,8 +727,11 @@ body {
 }
 
 .limit-settings.hover {
-  background: rgba(255, 255, 255, 0.12);
   opacity: 1;
+}
+
+.limit-settings.hover::before {
+  background: rgba(255, 255, 255, 0.12);
 }
 
 /* 行の不透明度 0.85 に重なるので、行全体が古いときの 0.4 と同じ濃さになるようにする。 */
