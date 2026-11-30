@@ -34,6 +34,7 @@ import {
 } from "./panelModel";
 import { createRenderer, loadManifest, type CharacterRenderer, type Manifest, type RendererInput } from "./renderer";
 import { ScaleControl } from "./scale";
+import { LOOKBACK_MS, liveKeys, rangeStart, summarize, traySummary, type StatEvent } from "./stats";
 import {
   SETTINGS_REQUEST_EVENT,
   SETTINGS_STATE_EVENT,
@@ -676,6 +677,11 @@ async function openMenu(ctx: ContextTarget = {}): Promise<void> {
       action: markAllRead,
     }),
     await PredefinedMenuItem.new({ item: "Separator" }),
+    // 文言はトレイのメニューと同じく、今日の記録があれば要約にする。
+    await MenuItem.new({
+      text: trayStatsSent ?? t("統計…", "Statistics…"),
+      action: () => void invoke("open_stats").catch((e) => console.error("open stats", e)),
+    }),
     await MenuItem.new({
       text: t("設定…", "Settings…"),
       action: openSettings,
@@ -739,6 +745,23 @@ function bindWindowControls(): void {
 function queueLanguage(language: LanguageState): void {
   applying = applying.then(() => applyLanguage(language)).catch((e) => console.error("language", e));
 }
+// トレイの今日の要約。ウィンドウを隠している間も 1 分ごとに記録を集計し、文言が変わったときだけ送る。
+const TRAY_STATS_MS = 60_000;
+let trayStatsSent: string | null | undefined;
+
+async function syncTrayStats(): Promise<void> {
+  const now = Date.now();
+  const from = rangeStart("today", now);
+  try {
+    const events = await invoke<StatEvent[]>("get_stats", { sinceMs: from - LOOKBACK_MS });
+    const summary = traySummary(summarize(events, from, now, liveKeys(snapshot)));
+    if (summary === trayStatsSent) return;
+    trayStatsSent = summary;
+    await invoke("set_tray_stats", { summary });
+  } catch (e) {
+    console.error("tray stats", e);
+  }
+}
 
 // 言語を変えたときは、文言を持つものをすべて作り直す。スナップショットと同じ列に並べ、セリフを読み直している間に
 // 届いたスナップショットが古い言語のセリフで吹き出しを出さないようにする。
@@ -751,6 +774,8 @@ async function applyLanguage(language: LanguageState): Promise<void> {
   showSpeech();
   traySessionsSent = undefined;
   syncTraySessions();
+  trayStatsSent = undefined;
+  void syncTrayStats();
   redrawPanel();
   publishSettings();
 }
@@ -830,6 +855,8 @@ async function start(): Promise<void> {
   await listen<Snapshot>("snapshot", (e) => queueSnapshot(e.payload));
   queueSnapshot(await invoke<Snapshot>("get_snapshot"));
   window.setInterval(redrawPanel, PANEL_REFRESH_MS);
+  void syncTrayStats();
+  window.setInterval(() => void syncTrayStats(), TRAY_STATS_MS);
   holdRowsWhilePressed(panelElements.rows, redrawPanel);
   // 倍率の変更や行の増減で形が変わったら、クリックを受け取る領域を送り直す。
   const observer = new ResizeObserver(() => {

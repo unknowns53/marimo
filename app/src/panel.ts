@@ -1,5 +1,5 @@
 import { MARKABLE, sessionKey } from "./acknowledged";
-import { chatTitle, folderName, formatAge, formatTokens, formatUpdated } from "./format";
+import { chatTitle, folderName, formatAge, formatTokens, formatUpdated, PROVIDER_NAME } from "./format";
 import { plural, t } from "./i18n";
 import { limitLine, limitTooltip, type LimitLine, type LimitSources } from "./limits";
 import { isEmpty, panelSignature, type PanelPlan, type PanelView } from "./panelModel";
@@ -26,14 +26,6 @@ export interface PanelElements {
   limits: HTMLElement;
   drag: HTMLElement;
 }
-
-const PROVIDER_NAME: Record<Provider, string> = {
-  claude: "Claude Code",
-  codex: "Codex",
-  hermes: "Hermes Agent",
-  opencode: "OpenCode",
-  antigravity: "Antigravity",
-};
 
 // Claude、Codex、Antigravity のアイコンは同梱できないので利用者のデスクトップアプリから読み、読めないときはこの文字で示す。
 const PROVIDER_BADGE: Record<Provider, string> = {

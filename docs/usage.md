@@ -52,6 +52,7 @@ Right-click the icon to open the following menu. When sessions need your attenti
 | Sort Order | Chooses how the panel orders sessions from a submenu of **Start Time**, **Status**, and **Last Update** (see [Sort order](#sort-order)) |
 | Mark All as Read | Marks every unread done and error session as read. It cannot be chosen when there are none (see [Marking Done and Error as read](#marking-done-and-error-as-read)) |
 | Update Available: X | Appears only when a newer stable version exists. Choosing it opens the settings window at **Updates** (see [Checking for updates](#checking-for-updates)) |
+| Statistics…, Today: N turns, Xh Ym | When there are records for today, shows today's number of turns and active time. Choosing it opens the settings window at **Statistics** (see [Statistics](#statistics)) |
 | Settings… | Opens the settings window (see [Settings](#settings)) |
 | Quit | Quits marimo |
 
@@ -75,7 +76,7 @@ When you right-click a session row in the panel, session-specific items appear a
 
 Choose **Settings…** from the right-click menu or the icon's menu to open the "marimo Settings" window. If it is already open, it comes to the front. This is an ordinary window with a frame, and you close it with its close button or the Esc key. Changes made in the window apply to the character and panel immediately, and are saved for the next start (see [Files and data](development.md#files-and-data) for where). If you change the display from a menu or by clicking the character while the window is open, the window follows.
 
-The left side of the window lists seven sections: **Display**, **Bubbles**, **Character**, **Usage limits**, **Shortcuts**, **Updates**, and **General**. The settings of the selected section appear on the right. **Display** is selected when the window opens.
+The left side of the window lists eight sections: **Display**, **Bubbles**, **Character**, **Usage limits**, **Statistics**, **Shortcuts**, **Updates**, and **General**. The settings of the selected section appear on the right. **Display** is selected when the window opens.
 
 | Section | Setting | What it does |
 | --- | --- | --- |
@@ -93,6 +94,7 @@ The left side of the window lists seven sections: **Display**, **Bubbles**, **Ch
 | Character | Size | Changes the size of the character with a slider (see [Size](#size)) |
 | Usage limits | Show for (Claude Code, Codex, Antigravity) | Chooses which tools' values appear in the usage limits row. All are shown by default. Tools you uncheck are not asked to refresh their usage limits. The last update time or any refresh error is shown beside each tool (see [Usage limits](#usage-limits)) |
 | Usage limits | Refresh interval, Refresh Now | Chooses how often the checked tools are asked to refresh their usage limits: **Never**, **Every 5 min**, **Every 10 min**, **Every 15 min**, **Every 30 min**, or **Every 60 min**. The default is **Never**. Click **Refresh Now** to refresh immediately regardless of the interval (see [Usage limits](#usage-limits)) |
+| Statistics | Today, 7 days, 30 days | Shows the number of sessions, working time, times spent waiting for you, and a breakdown of tool calls for the chosen period (see [Statistics](#statistics)) |
 | Shortcuts | Jump to next session needing attention, Show or hide marimo | Assigns optional global keyboard shortcuts that work from any app. Both are unset by default. Click a box and press a combination that includes Ctrl, Alt or Cmd (the Windows key) to set it; click **Clear** or press Backspace / Delete to remove it, and press Esc to cancel. A combination with only Shift cannot be set, because it would stop that character from being typed in other apps |
 | Updates | Current version, latest release, last checked | Shows the version of the running marimo and the latest stable release found at the last check, and updates marimo if a newer version exists. Click **Release Notes** to open the GitHub release page (see [Checking for updates](#checking-for-updates)) |
 | General | Launch at login | Turns launching at login on or off. It is off by default (see [Launching at login](#launching-at-login)) |
@@ -113,9 +115,25 @@ If you change the OS language before choosing a language, marimo's interface swi
 
 ### Checking for updates
 
-marimo checks GitHub for a newer stable version 3 seconds after starting and once a day after that. When a newer version exists, an item such as **Update Available: 0.1.7** appears above **Settings…** in the icon's menu, and the same text appears under **Updates** in the list on the left of the settings window. If the check fails, nothing is added to the icon's menu, and the reason is shown under **Updates** in the settings window.
+marimo checks GitHub for a newer stable version 3 seconds after starting and once a day after that. When a newer version exists, an item such as **Update Available: 0.1.7** appears above **Statistics…** in the icon's menu, and the same text appears under **Updates** in the list on the left of the settings window. If the check fails, nothing is added to the icon's menu, and the reason is shown under **Updates** in the settings window.
 
 **Updates** in the settings window shows the current version, the latest release, and when marimo last checked. Click **Check for Updates** to check again right away. Only when a newer version exists does a button such as **Update to 0.1.7** appear; clicking it opens a confirmation dialog. Click **Update** in the dialog to start the update, and its progress appears below the button. When the update finishes, marimo restarts with the new version. If an even newer stable release has been published since the dialog opened, marimo does not update and asks you to check again. If the update fails, the reason appears below the button. How this update works is described in [Updating from the settings window](#updating-from-the-settings-window).
+
+### Statistics
+
+**Statistics** in the settings window totals the session activity that marimo recorded over **Today**, **7 days**, or **30 days**. Days are divided at midnight in the OS's time zone. Recording starts with the version that added this feature, so there is nothing from before it. While the section is shown, it reloads every minute.
+
+| Item | How it is counted |
+| --- | --- |
+| Sessions | Sessions that received a prompt or were working during the period |
+| Turns | Prompts you sent. Instructions to subagents are not counted |
+| Active time | Time during which any session was working or waiting. Overlapping sessions are counted once |
+| Sum over sessions | The sum of each session's working and waiting time. Overlapping sessions are added together |
+| Longest turn | The longest time from becoming working until done, error, or idle. A turn that started before the period is compared by its whole length |
+| Waiting for you | How many times a session started waiting for approval, and the total time spent waiting |
+| Errors, Subagents, Compactions | How many times a session hit an error, a subagent started, and a conversation was compacted |
+
+Below these, bar charts show active time by hour and by day (7 and 30 days only), the number of calls for each tool name (the top 10), and working time by agent and by repository. Hover over a bar by hour or by day to see its value. Tool names are used as each tool sends them, so tools that do the same job, such as Codex's `exec_command` and Claude Code's `Bash`, appear on separate rows. A turn that continued from the previous day counts only the part inside the period toward time.
 
 ### Background opacity
 

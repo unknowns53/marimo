@@ -12,6 +12,12 @@ pub fn open_settings(app: AppHandle) {
     open(&app);
 }
 
+/// 右クリックメニューの「統計…」から、統計の項目でウィンドウを開く。
+#[tauri::command]
+pub fn open_stats(app: AppHandle) {
+    open_section(&app, "stats");
+}
+
 #[tauri::command]
 pub fn close_settings(app: AppHandle) {
     if let Some(window) = app.get_webview_window(LABEL) {
