@@ -21,6 +21,7 @@ use crate::state::{
     context_from_codex, context_from_transcript, expire_agents, refresh_repo, transition,
     without_agents,
 };
+use crate::stats;
 use crate::time::{now_ms, parse_rfc3339_utc_ms, rfc3339_utc, utc_date};
 use crate::transcript::{self, LastTurn, TranscriptTail};
 
@@ -51,7 +52,7 @@ pub fn create_private_dir_all(dir: &Path) -> io::Result<()> {
     builder.create(dir)
 }
 
-fn private_file_options() -> OpenOptions {
+pub(crate) fn private_file_options() -> OpenOptions {
     let mut options = OpenOptions::new();
     options.write(true).create(true);
     #[cfg(unix)]
@@ -271,6 +272,7 @@ fn apply_session(
 ) -> io::Result<()> {
     let _lock = lock_home(home);
     let current = read_session(home, input.provider, &input.session_id);
+    let now = now_ms();
     let transition = if extras.hidden {
         Transition::Delete
     } else {
@@ -278,7 +280,16 @@ fn apply_session(
             lang: Lang::resolve(home),
             ..input.clone()
         };
-        transition(&input, current.as_ref(), now_ms())
+        transition(&input, current.as_ref(), now)
+    };
+    // 行を作らない会話は利用者が見守る相手ではないので、統計にも数えない。
+    let record = |after: Option<&SessionState>| {
+        if !extras.hidden {
+            let events = stats::events(current.as_ref(), after, Some(input), now);
+            if let Err(e) = stats::append(home, &events, now) {
+                eprintln!("marimo: cannot record stats: {e}");
+            }
+        }
     };
     match transition {
         Transition::Write(mut next) => {
@@ -316,12 +327,18 @@ fn apply_session(
             // 調べ直すかどうかは保存済みの repo_checked_cwd で決まるので、ロックの内側で調べる。調べるのは
             // cwd が変わったときだけで、セッションごとにふつうは一度なので、ロックを持つ時間はほとんど延びない。
             refresh_repo(input, &mut next, |cwd| repo_name(Path::new(cwd)));
-            write_json_atomic(path, &next)
+            write_json_atomic(path, &next)?;
+            record(Some(&next));
+            Ok(())
         }
-        Transition::Delete => match fs::remove_file(path) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
-            _ => Ok(()),
-        },
+        Transition::Delete => {
+            match fs::remove_file(path) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+            record(None);
+            Ok(())
+        }
         Transition::Nothing => match (current, extras.context.clone()) {
             (Some(mut session), Some(context)) => {
                 session.context = Some(context);
@@ -708,7 +725,7 @@ pub fn prune_stale_sessions(
         if !is_session_file_name(&name) {
             continue;
         }
-        let (read, stale, next) = {
+        let (read, session, stale, next) = {
             let read = read_file(&path).ok();
             let session = read
                 .as_deref()
@@ -721,12 +738,12 @@ pub fn prune_stale_sessions(
                 None => modified_before(&path, now, max_age),
             } || turn == LastTurn::Moved
                 || session.as_ref().is_some_and(abandoned);
-            let next = session.filter(|_| !stale).and_then(|s| {
-                release_orphan(&s, lang, now_ms)
-                    .or_else(|| release_interrupted(&s, turn, lang, now_ms))
-                    .or_else(|| expire_agents(&s, lang, now_ms))
+            let next = session.as_ref().filter(|_| !stale).and_then(|s| {
+                release_orphan(s, lang, now_ms)
+                    .or_else(|| release_interrupted(s, turn, lang, now_ms))
+                    .or_else(|| expire_agents(s, lang, now_ms))
             });
-            (read, stale, next)
+            (read, session, stale, next)
         };
         if !stale && next.is_none() {
             continue;
@@ -737,13 +754,19 @@ pub fn prune_stale_sessions(
             continue;
         }
         if let Some(next) = next {
-            if let Err(e) = write_json_atomic(&path, &next) {
-                first_err.get_or_insert(e);
+            match write_json_atomic(&path, &next) {
+                Ok(()) => record_stats(home, session.as_ref(), Some(&next), now_ms),
+                Err(e) => {
+                    first_err.get_or_insert(e);
+                }
             }
             continue;
         }
         match fs::remove_file(&path) {
-            Ok(()) => removed += 1,
+            Ok(()) => {
+                removed += 1;
+                record_stats(home, session.as_ref(), None, now_ms);
+            }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => {
                 first_err.get_or_insert(e);
@@ -849,6 +872,7 @@ pub fn refresh_antigravity_steps(
             continue;
         }
         let lang = Lang::resolve(home);
+        let before = session.clone();
         let mut next = session;
         for event in &events {
             let event = &HookInput {
@@ -861,9 +885,23 @@ pub fn refresh_antigravity_steps(
         }
         if let Err(e) = write_json_atomic(&path, &next) {
             first_err.get_or_insert(e);
+            continue;
         }
+        record_stats(home, Some(&before), Some(&next), now_ms);
     }
     first_err.map_or(Ok(()), Err)
+}
+
+fn record_stats(
+    home: &MarimoHome,
+    before: Option<&SessionState>,
+    after: Option<&SessionState>,
+    now_ms: u64,
+) {
+    let events = stats::events(before, after, None, now_ms);
+    if let Err(e) = stats::append(home, &events, now_ms) {
+        eprintln!("marimo: cannot record stats: {e}");
+    }
 }
 
 fn interrupt(

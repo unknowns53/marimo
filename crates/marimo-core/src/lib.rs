@@ -9,6 +9,7 @@ pub mod paths;
 pub mod process;
 pub mod repo;
 pub mod state;
+pub mod stats;
 pub mod store;
 pub mod time;
 pub mod transcript;

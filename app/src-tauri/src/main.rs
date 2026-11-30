@@ -18,7 +18,7 @@ mod window_pos;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
-use marimo_core::{Lang, LangSetting, MarimoHome, Provider, Snapshot, store};
+use marimo_core::{Lang, LangSetting, MarimoHome, Provider, Snapshot, stats, store};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -169,6 +169,12 @@ fn get_layout(state: State<'_, AppState>) -> window_pos::Corner {
 #[tauri::command]
 fn get_snapshot(state: State<'_, AppState>) -> Snapshot {
     store::load_snapshot(&state.home)
+}
+
+/// 設定のウィンドウの統計に出す記録。地方時の日付での区切りと集計は stats.ts が行う。
+#[tauri::command]
+fn get_stats(state: State<'_, AppState>, since_ms: u64) -> Vec<stats::StatEvent> {
+    stats::read_since(&state.home, since_ms)
 }
 
 #[tauri::command]
@@ -394,6 +400,14 @@ fn set_tray_sessions(state: State<'_, AppState>, items: Vec<tray::TraySession>, 
     }
 }
 
+/// summary はフロントエンドが今日の記録から作ったトレイの文言。記録が無ければ None を送る。
+#[tauri::command]
+fn set_tray_stats(state: State<'_, AppState>, summary: Option<String>) {
+    if let Some(tray) = state.tray.get() {
+        tray.set_stats(summary.as_deref());
+    }
+}
+
 #[tauri::command]
 fn quit(app: AppHandle) {
     app.exit(0);
@@ -465,6 +479,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
+            get_stats,
             get_dialogue,
             get_scale,
             set_scale,
@@ -491,6 +506,7 @@ fn main() {
             set_acknowledged,
             set_any_unread,
             set_tray_sessions,
+            set_tray_stats,
             focus_session,
             remove_session,
             copy_text,

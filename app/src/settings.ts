@@ -42,6 +42,7 @@ import {
   type UpdateStatus,
   type UsageStatus,
 } from "./settingsProtocol";
+import { bindStats, renderStatsAgain, setStatsShown } from "./statsView";
 
 const SCALE_STEP = 0.1;
 const PANEL_SCALE_STEP = 0.05;
@@ -205,6 +206,7 @@ function showSection(id: string): void {
     button.setAttribute("aria-current", String(current));
     $(`section-${button.dataset.section ?? ""}`).hidden = !current;
   }
+  setStatsShown(id === "stats");
 }
 
 function bindSections(): void {
@@ -423,11 +425,13 @@ function applyLanguage(language: LanguageState): void {
   if (update) renderUpdate(update);
   renderUsageStatus();
   renderShortcuts();
+  renderStatsAgain();
 }
 
 async function start(): Promise<void> {
   await listen<LanguageState>(LANGUAGE_EVENT, (e) => applyLanguage(e.payload));
   applyLanguage(await invoke<LanguageState>("get_language").catch((): LanguageState => ({ setting: "auto", lang: "ja" })));
+  bindStats();
   bindSections();
   bindForm();
   bindShortcuts();

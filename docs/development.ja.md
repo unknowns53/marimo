@@ -250,6 +250,7 @@ marimo のデータはすべて `~/.marimo` に保存されます。環境変数
 | `bin/marimo-hook` | `install` がコピーしたフックのコマンド。Windows では `marimo-hook.exe`。settings.json はこのパスを指しています |
 | `logs/agy-usage.log` | アプリが `agy -p /usage` を実行したときの `agy` のログ。`agy` は起動のたびに自分のログのフォルダへ新しいファイルを作成するため、`--log-file` でこのファイルへ向けます。実行のたびに上書きされます |
 | `logs/record-<日付>.jsonl` | 調査用のコマンド `marimo-hook record <ラベル>` が、受け取った JSON をそのまま追記するファイル。このコマンドを自分で登録したときのみ作成されます。日付は UTC で、ファイルは 1 日ごとに分かれます。プロンプトやツールの引数を含みうるため、追記のたびに 7 日より前の日のファイルを削除します。日付の無い名前の `logs/record.jsonl` も、7 日を超えて更新が無ければ同時に削除します |
+| `stats/<日付>.jsonl` | 設定のウィンドウの「統計」の元になる記録。フックとアプリが状態を書き換えるたびに、状態の変化（`status`）、プロンプト（`prompt`）、ツールの呼び出し（`tool`。名前のみ）、サブエージェントの開始（`agent`）、compaction（`compact`）を、時刻、ツール、session_id と一緒に 1 行ずつ追記します。状態の変化とプロンプトには、リポジトリかフォルダの名前も入れます。プロンプトの本文やツールの引数は記録しません。日付は UTC で、新しい日のファイルを作るときに 32 日より前のファイルを削除します。日ごとの区切りと集計はアプリの画面部分が行います。追記のみなので、ロックを待ちきれなかったフックの記録も失われません。プログラムから始めた Codex の会話のように、パネルに並べない会話は記録しません |
 | `.lock` | フックどうしが同時に書き込んで衝突しないためのロックファイル |
 
 `display.json` の項目は以下のとおりです。値が無いときや正しくないときは、右の列の値を使用します。
@@ -381,7 +382,7 @@ npm test
 npm run build
 ```
 
-立ち絵、パネル、吹き出しの配置は、`npm run test:visual` で確認します。Playwright（ブラウザを操作するテストツール）が headless の Chromium（画面にウィンドウを表示しないブラウザ）で `index.html` を開き、Tauri の `invoke` と `listen` を `@tauri-apps/api/mocks` の mock に置き換えて、四つの隅の配置と、立ち絵を押したときにパネルを隠す切り替えと、収まらない行が利用制限の欄に重ならずパネルの中でスクロールすることを確認します。画面には何も表示されないため、作業中の画面の邪魔になりません。各隅の画面写真は `app/test-results/` に保存されます。初回は `npx playwright install chromium` でブラウザを取得しておきます。CI ではこのテストを実行していません。
+立ち絵、パネル、吹き出しの配置は、`npm run test:visual` で確認します。Playwright（ブラウザを操作するテストツール）が headless の Chromium（画面にウィンドウを表示しないブラウザ）で `index.html` を開き、Tauri の `invoke` と `listen` を `@tauri-apps/api/mocks` の mock に置き換えて、四つの隅の配置と、立ち絵を押したときにパネルを隠す切り替えと、収まらない行が利用制限の欄に重ならずパネルの中でスクロールすることを確認します。`settings.html` も同じく開き、統計の欄が記録から数値と棒グラフを描き、期間を切り替えられることを確認します。画面には何も表示されないため、作業中の画面の邪魔になりません。各隅と統計の欄の画面写真は `app/test-results/` に保存されます。初回は `npx playwright install chromium` でブラウザを取得しておきます。CI ではこのテストを実行していません。
 
 ウィンドウを置く位置と隅の選び直し（`app/src-tauri/src/window_pos.rs`）は、ウィンドウの操作を `Screen` という trait（Rust の interface にあたる仕組み）の後ろに置いているため、`cargo test` の中で画面を持たない fake のウィンドウを使い、起動から保存までの流れを確認しています。macOS はウィンドウの大きさと位置の変更をあとで適用し、直後に読み返すと変更前の値が返るため、fake も同じように振る舞います。
 
@@ -485,6 +486,8 @@ git push origin v0.1.0
    | OpenCode のサービスの中で動作するプラグイン | `marimo-hook opencode-hook` | `sessions/opencode-<session_id>.json` |
    | agy のフック | `marimo-hook antigravity-hook` | `sessions/antigravity-<conversationId>.json`。transcript から読んだトークン数をコンテキスト使用率として記録 |
    | Claude Code の statusLine | `marimo-hook statusline` | コンテキスト使用率とセッションの名前をセッションのファイルへ。値が変わらない間は書き直さず、同じ値でも 60 秒ごとに書き直す。新しい応答が届いていれば、利用制限を `rate_limits.json` へ |
+
+   状態ファイルを書き換えたときは、状態の変化とツールの呼び出しを `stats/<日付>.jsonl` に追記します。
 
    OpenCode のプラグインは、イベントを購読し、選択したイベントごとに `marimo-hook` を起動します。前に起動した `marimo-hook` が終了してから次を起動するため、書き込みの順がイベントの順と入れ替わりません。フックはツールの処理を止めてしまうため、ロックを待つのは最大 300 ミリ秒までにしています。
 2. アプリは、Claude Code が `~/.claude.json` に残した利用制限を 30 秒ごとに確認して `rate_limits.json` へ書き込みます。再取得の間隔を選択していれば、`codex app-server` に問い合わせた利用制限を `codex_rate_limits.json` へ、`agy -p /usage` で読んだ利用制限を `antigravity_rate_limits.json` へ書き込みます（[marimo が起動するもの](#marimo-が起動するもの)を参照）。

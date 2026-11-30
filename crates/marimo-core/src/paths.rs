@@ -73,6 +73,15 @@ impl MarimoHome {
         self.logs_dir().join(format!("record-{date}.jsonl"))
     }
 
+    pub fn stats_dir(&self) -> PathBuf {
+        self.root.join("stats")
+    }
+
+    /// `date` は `YYYY-MM-DD` の形の UTC の日付。
+    pub fn stats_file(&self, date: &str) -> PathBuf {
+        self.stats_dir().join(format!("{date}.jsonl"))
+    }
+
     pub fn lock_file(&self) -> PathBuf {
         self.root.join(".lock")
     }
