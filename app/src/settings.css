@@ -520,10 +520,6 @@ dialog p {
   gap: 6px 18px;
 }
 
-#stats-body > .hint {
-  margin-top: 10px;
-}
-
 /* 縦の棒。高さは statsView.ts が最大の値に対する割合で決める。 */
 .columns {
   display: grid;
