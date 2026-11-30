@@ -499,8 +499,8 @@ body {
 .provider {
   display: block;
   flex: none;
-  width: calc(12 * var(--u));
-  height: calc(12 * var(--u));
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
 }
 
 .provider-icon {
@@ -688,6 +688,34 @@ body {
 
 .limit-nums > * {
   text-box: trim-both cap alphabetic;
+}
+
+/* 利用制限の値は左に詰めて右端が空くので、そこに設定のウィンドウを開くボタンを置く。 */
+.limit-settings {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
+  padding: 0;
+  border: none;
+  border-radius: calc(5 * var(--u));
+  background: transparent;
+  color: var(--panel-fg);
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.limit-settings svg {
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+}
+
+.limit-settings.hover {
+  background: rgba(255, 255, 255, 0.12);
+  opacity: 1;
 }
 
 /* 行の不透明度 0.85 に重なるので、行全体が古いときの 0.4 と同じ濃さになるようにする。 */

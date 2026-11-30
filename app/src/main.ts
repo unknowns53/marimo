@@ -678,7 +678,7 @@ async function openMenu(ctx: ContextTarget = {}): Promise<void> {
     await PredefinedMenuItem.new({ item: "Separator" }),
     await MenuItem.new({
       text: t("設定…", "Settings…"),
-      action: () => void invoke("open_settings").catch((e) => console.error("open settings", e)),
+      action: openSettings,
     }),
     await MenuItem.new({ text: t("終了", "Quit"), action: () => void invoke("quit") }),
   ];
@@ -687,15 +687,22 @@ async function openMenu(ctx: ContextTarget = {}): Promise<void> {
   await menu.popup();
 }
 
+function openSettings(): void {
+  void invoke("open_settings").catch((e) => console.error("open settings", e));
+}
+
 function bindWindowControls(): void {
+  panelElements.limits.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement | null)?.closest(".limit-settings")) openSettings();
+  });
   // data-tauri-drag-region はダブルクリックで最大化を切り替えるので使わず、自前で始める。
   // ドラッグはすぐには始めず、押したまま少し動いてから始める。動かずに離したら、立ち絵を押した
-  // ことになり、パネルを隠すかどうかを切り替える。行と吹き出しとスクロールバーは押して操作するので、そこからはドラッグを始めない。
+  // ことになり、パネルを隠すかどうかを切り替える。行と吹き出しとスクロールバーと設定のボタンは押して操作するので、そこからはドラッグを始めない。
   let press: { x: number; y: number; onStage: boolean; dragging: boolean } | null = null;
   document.addEventListener("mousedown", (e) => {
     tooltip.dismiss();
     const target = e.target as HTMLElement | null;
-    if (e.button !== 0 || onScrollbar(e) || target?.closest(".row, .today-line, #bubble")) {
+    if (e.button !== 0 || onScrollbar(e) || target?.closest(".row, .today-line, #bubble, .limit-settings")) {
       press = null;
       return;
     }

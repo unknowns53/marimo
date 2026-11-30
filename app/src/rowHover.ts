@@ -5,7 +5,7 @@ export interface Point {
 }
 
 const HOVER = "hover";
-const SELECTORS = [".row", ".row-read", ".today-line", "#panel-drag"];
+const SELECTORS = [".row", ".row-read", ".today-line", "#panel-drag", ".limit-settings"];
 
 /**
  * ウィンドウは focus: false で開き、前面に無いウィンドウの WebView にはマウスの移動が届かないので、CSS の :hover は

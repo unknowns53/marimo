@@ -364,9 +364,17 @@ function renderLimits(container: HTMLElement, line: LimitLine, icons: AppIcons, 
     }
     values.append(group);
   }
-  container.replaceChildren(values);
+  const settings = el("button", "limit-settings");
+  settings.type = "button";
+  settings.dataset.tip = t("設定…", "Settings…");
+  settings.innerHTML = GEAR_SVG;
+  container.replaceChildren(values, settings);
   container.classList.toggle("stale", allStale);
 }
+
+// 歯車の字（⚙）は絵文字として描くフォントがあり、パネルの文字色に揃わないので、currentColor の SVG で描く。
+const GEAR_SVG =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.3 2h3.4l.5 2.6a7.6 7.6 0 0 1 1.9 1.1l2.5-.9 1.7 2.9-2 1.8a7.7 7.7 0 0 1 0 2.2l2 1.8-1.7 2.9-2.5-.9a7.6 7.6 0 0 1-1.9 1.1l-.5 2.6h-3.4l-.5-2.6a7.6 7.6 0 0 1-1.9-1.1l-2.5.9-1.7-2.9 2-1.8a7.7 7.7 0 0 1 0-2.2l-2-1.8 1.7-2.9 2.5.9a7.6 7.6 0 0 1 1.9-1.1zM12 8.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z"/></svg>';
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
