@@ -41,15 +41,18 @@ describe("summarize", () => {
       { t: T0 + 65 * MIN, p: "claude", s: "c", e: "tool", name: "Edit" },
       // 今も動いているセッションは今まで数える。
       status("d", T0 + 80 * MIN, "idle", "waiting"),
+      // 記録を始める前から作業中だったセッションは、最初の記録から数える。
+      { t: T0 + 70 * MIN, p: "claude", s: "e", e: "tool", name: "Read" },
+      { t: T0 + 75 * MIN, p: "claude", s: "e", e: "tool", name: "Read" },
     ];
     const now = T0 + 90 * MIN;
-    const s = summarize(events, rangeStart("today", T0), now, new Set(["claude:d"]));
+    const s = summarize(events, rangeStart("today", T0), now, new Set(["claude:d", "claude:e"]));
 
     expect(s).toMatchObject({
-      sessions: 5,
+      sessions: 6,
       turns: 2,
-      busyMs: (10 + 40 + 20 + 5 + 10) * MIN,
-      activeMs: (10 + 50 + 5 + 10) * MIN,
+      busyMs: (10 + 40 + 20 + 5 + 10 + 20) * MIN,
+      activeMs: (10 + 50 + 5 + 20) * MIN,
       longestMs: 40 * MIN,
       waits: 2,
       waitMs: (5 + 10) * MIN,
@@ -57,12 +60,12 @@ describe("summarize", () => {
       agents: 1,
       compactions: 0,
       tools: [
+        ["Read", 3],
         ["Bash", 2],
-        ["Read", 1],
         ["Edit", 1],
       ],
       providers: [
-        ["claude", 65 * MIN],
+        ["claude", 85 * MIN],
         ["codex", 20 * MIN],
       ],
       repos: [
@@ -72,7 +75,7 @@ describe("summarize", () => {
     });
     expect(s.hours[0]).toBe(10 * MIN);
     expect(s.hours[10]).toBe(50 * MIN);
-    expect(s.hours[11]).toBe(15 * MIN);
-    expect(s.days).toEqual([{ start: rangeStart("today", T0), ms: 75 * MIN }]);
+    expect(s.hours[11]).toBe(25 * MIN);
+    expect(s.days).toEqual([{ start: rangeStart("today", T0), ms: 85 * MIN }]);
   });
 });

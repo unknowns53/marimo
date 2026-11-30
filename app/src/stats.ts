@@ -63,13 +63,15 @@ const busy = (s: Status) => s === "working" || s === "waiting";
  * 記録を [from, now] の範囲で集計する。live は今作業中か確認待ちのセッションのキー（`${p}:${s}`）で、
  * 終わりの記録がまだ無い区間を今まで続いているものとして数える。live に無いのに終わりの記録が無い区間は、
  * marimo が終わりを書けなかったものなので、そのセッションの最後の記録で閉じる。
+ * 記録を始める前から作業中だったセッションには作業中になった記録が無いので、ツールの呼び出しか、作業中から
+ * 抜けた記録を見た時点で、そのセッションの最初の記録から作業中だったとみなす。ツールを呼ぶ間は必ず作業中である。
  */
 export function summarize(events: StatEvent[], from: number, now: number, live: ReadonlySet<string>): StatsSummary {
   const sorted = [...events].sort((a, b) => a.t - b.t);
   const inRange = (t: number) => t >= from && t <= now;
   const busySpans: { key: string; p: Provider; span: Interval }[] = [];
   const waitSpans: Interval[] = [];
-  const open = new Map<string, { busy?: number; wait?: number; last: number; p: Provider }>();
+  const open = new Map<string, { busy?: number; wait?: number; first: number; last: number; p: Provider }>();
   const repoOf = new Map<string, string>();
   const counted = new Set<string>();
   const tools = new Map<string, number>();
@@ -81,7 +83,7 @@ export function summarize(events: StatEvent[], from: number, now: number, live: 
 
   for (const ev of sorted) {
     const key = `${ev.p}:${ev.s}`;
-    const o = open.get(key) ?? { last: ev.t, p: ev.p };
+    const o = open.get(key) ?? { first: ev.t, last: ev.t, p: ev.p };
     open.set(key, o);
     o.last = ev.t;
     if ((ev.e === "prompt" || ev.e === "status") && ev.r) repoOf.set(key, ev.r);
@@ -95,6 +97,7 @@ export function summarize(events: StatEvent[], from: number, now: number, live: 
         break;
       case "tool":
         if (here) tools.set(ev.name, (tools.get(ev.name) ?? 0) + 1);
+        o.busy ??= o.first;
         break;
       case "agent":
         if (here) agents++;
@@ -103,6 +106,7 @@ export function summarize(events: StatEvent[], from: number, now: number, live: 
         if (here) compactions++;
         break;
       case "status":
+        if (busy(ev.from) && o.busy === undefined) o.busy = o.first;
         if (busy(ev.to) && o.busy === undefined) o.busy = ev.t;
         if (!busy(ev.to) && o.busy !== undefined) {
           busySpans.push({ key, p: ev.p, span: [o.busy, ev.t] });
