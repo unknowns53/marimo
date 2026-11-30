@@ -1,5 +1,13 @@
 import { t } from "./i18n";
-import type { SessionState, Status } from "./types";
+import type { Provider, SessionState, Status } from "./types";
+
+export const PROVIDER_NAME: Record<Provider, string> = {
+  claude: "Claude Code",
+  codex: "Codex",
+  hermes: "Hermes Agent",
+  opencode: "OpenCode",
+  antigravity: "Antigravity",
+};
 
 type Named = Pick<SessionState, "cwd" | "session_id" | "repo" | "title" | "provider">;
 
@@ -98,4 +106,13 @@ export function formatAge(updatedAt: number, now: number): string {
   if (hours < 24) return t(`${hours}時間前`, `${hours}h ago`);
   const days = Math.floor(hours / 24);
   return t(`${days}日前`, `${days}d ago`);
+}
+
+/** 統計の時間の長さ。分より細かくは出さない。 */
+export function formatDuration(ms: number): string {
+  const minutes = Math.floor(Math.max(0, ms) / 60_000);
+  if (minutes < 60) return t(`${minutes}分`, `${minutes}m`);
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return t(`${hours}時間${rest}分`, `${hours}h ${rest}m`);
 }

@@ -13,6 +13,7 @@
         <li><button type="button" class="item" data-section="bubble"><span class="primary" data-en="Bubbles">吹き出し</span><span class="secondary" data-en="When to show and for how long">出す状態と表示時間</span></button></li>
         <li><button type="button" class="item" data-section="character"><span class="primary" data-en="Character">キャラクター</span><span class="secondary" data-en="Choice and size">立ち絵の選択と大きさ</span></button></li>
         <li><button type="button" class="item" data-section="usage"><span class="primary" data-en="Usage limits">利用制限</span><span class="secondary" data-en="Tools and refresh interval">出すツールと再取得の間隔</span></button></li>
+        <li><button type="button" class="item" data-section="stats"><span class="primary" data-en="Statistics">統計</span><span class="secondary" data-en="Sessions, time and tools">セッション、時間、ツール</span></button></li>
         <li><button type="button" class="item" data-section="shortcuts"><span class="primary" data-en="Shortcuts">ショートカット</span><span class="secondary" data-en="Global keyboard shortcuts">キーボード操作の割り当て</span></button></li>
         <li><button type="button" class="item" data-section="update"><span class="primary" data-en="Updates">更新</span><span class="secondary" id="update-summary" data-en="Current version and checks">現在のバージョンと確認</span></button></li>
         <li><button type="button" class="item" data-section="general"><span class="primary" data-en="General">一般</span><span class="secondary" data-en="Startup and language">起動と言語</span></button></li>
@@ -110,6 +111,37 @@
           </div>
           <div class="actions">
             <button type="button" class="btn" id="refresh-usage" data-en="Refresh Now">今すぐ再取得</button>
+          </div>
+        </section>
+
+        <section id="section-stats" hidden>
+          <h1 class="title" data-en="Statistics">統計</h1>
+          <div class="segmented" role="radiogroup" aria-label="期間" data-en-aria-label="Period">
+            <label><input type="radio" name="stats_range" value="today" checked /><span data-en="Today">今日</span></label>
+            <label><input type="radio" name="stats_range" value="week" /><span data-en="7 days">7 日間</span></label>
+            <label><input type="radio" name="stats_range" value="month" /><span data-en="30 days">30 日間</span></label>
+          </div>
+          <p id="stats-empty" class="sub" hidden data-en="No records for this period">この期間の記録はありません</p>
+          <div id="stats-body" hidden>
+            <dl class="fields" id="stats-numbers"></dl>
+            <h2 class="group" data-en="Active time by hour">時間帯ごとの動いていた時間</h2>
+            <div class="columns" id="stats-hours"></div>
+            <div id="stats-days-group">
+              <h2 class="group" data-en="Active time by day">日ごとの動いていた時間</h2>
+              <div class="columns" id="stats-days"></div>
+            </div>
+            <div id="stats-tools-group">
+              <h2 class="group" data-en="Tool calls">ツールの呼び出し</h2>
+              <div class="bars" id="stats-tools"></div>
+            </div>
+            <div id="stats-providers-group">
+              <h2 class="group" data-en="Time by agent">エージェントごとの作業時間</h2>
+              <div class="bars" id="stats-providers"></div>
+            </div>
+            <div id="stats-repos-group">
+              <h2 class="group" data-en="Time by repository">リポジトリごとの作業時間</h2>
+              <div class="bars" id="stats-repos"></div>
+            </div>
           </div>
         </section>
 

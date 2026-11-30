@@ -35,6 +35,7 @@ const COLLAPSED: &str = "tray:collapsed";
 const ORDER_PREFIX: &str = "tray:order-";
 const MARK_ALL_READ: &str = "tray:mark-all-read";
 const UPDATE: &str = "tray:update";
+const STATS: &str = "tray:stats";
 const SETTINGS: &str = "tray:settings";
 const QUIT: &str = "tray:quit";
 
@@ -51,9 +52,11 @@ pub struct Tray {
     orders: Vec<(RowOrder, CheckMenuItem<Wry>)>,
     order_menu: Submenu<Wry>,
     mark_all_read: MenuItem<Wry>,
+    // 今日の要約はフロントエンドが記録を集計して送ってくる。届くまでと言語を変えた直後は stats_label を出す。
+    stats: MenuItem<Wry>,
     settings: MenuItem<Wry>,
     quit: MenuItem<Wry>,
-    // 新しいバージョンがあるときだけ「設定…」の上に差し込む項目と、その版。言語を変えたら版から文言を作り直す。
+    // 新しいバージョンがあるときだけ「統計…」の上に差し込む項目と、その版。言語を変えたら版から文言を作り直す。
     update: Mutex<Option<(String, MenuItem<Wry>)>>,
     lang: Mutex<Lang>,
 }
@@ -103,6 +106,7 @@ impl Tray {
             self.collapsed.set_text(collapsed_label(lang)),
             self.order_menu.set_text(order_menu_label(lang)),
             self.mark_all_read.set_text(mark_all_read_label(lang)),
+            self.stats.set_text(stats_label(lang)),
             self.settings.set_text(settings_label(lang)),
             self.quit.set_text(quit_label(lang)),
         ]
@@ -148,6 +152,14 @@ impl Tray {
     }
 
     /// メニューを作り直すと他の項目のチェックや使えるかどうかを付け直すことになるので、先頭の項目だけを差し替える。
+    /// None のときは今日の記録が無いので、要約の代わりに stats_label を出す。
+    pub fn set_stats(&self, summary: Option<&str>) {
+        let text = summary.unwrap_or_else(|| stats_label(self.lang()));
+        if let Err(e) = self.stats.set_text(text) {
+            eprintln!("marimo: cannot update the tray menu: {e}");
+        }
+    }
+
     pub fn set_sessions(&self, sessions: &[TraySession], more: usize) {
         let mut leading = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
         if let Err(e) = self.replace_sessions(&mut leading, sessions, more) {
@@ -184,7 +196,7 @@ impl Tray {
                     .menu
                     .items()?
                     .iter()
-                    .position(|i| i.id() == SETTINGS)
+                    .position(|i| i.id() == STATS)
                     .unwrap_or(0);
                 self.menu.insert(&item, at)?;
                 *current = Some((version.to_owned(), item));
@@ -317,6 +329,10 @@ fn mark_all_read_label(lang: Lang) -> &'static str {
     lang.pick("すべて既読にする", "Mark All as Read")
 }
 
+fn stats_label(lang: Lang) -> &'static str {
+    lang.pick("統計…", "Statistics…")
+}
+
 fn settings_label(lang: Lang) -> &'static str {
     lang.pick("設定…", "Settings…")
 }
@@ -397,6 +413,7 @@ pub fn build(app: &AppHandle, display: PanelDisplay, lang: Lang) -> tauri::Resul
         false,
         None::<&str>,
     )?;
+    let stats = MenuItem::with_id(app, STATS, stats_label(lang), true, None::<&str>)?;
     let settings = MenuItem::with_id(app, SETTINGS, settings_label(lang), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, QUIT, quit_label(lang), true, None::<&str>)?;
     let menu = Menu::with_items(
@@ -411,6 +428,7 @@ pub fn build(app: &AppHandle, display: PanelDisplay, lang: Lang) -> tauri::Resul
             &PredefinedMenuItem::separator(app)?,
             &mark_all_read,
             &PredefinedMenuItem::separator(app)?,
+            &stats,
             &settings,
             &quit,
         ],
@@ -446,6 +464,7 @@ pub fn build(app: &AppHandle, display: PanelDisplay, lang: Lang) -> tauri::Resul
         orders,
         order_menu,
         mark_all_read,
+        stats,
         settings,
         quit,
         update: Mutex::new(None),
@@ -501,6 +520,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
                 eprintln!("marimo: cannot send the tray choice: {e}");
             }
         }
+        STATS => crate::settings::open_section(app, "stats"),
         SETTINGS => crate::settings::open(app),
         UPDATE => crate::settings::open_section(app, "update"),
         QUIT => app.exit(0),
