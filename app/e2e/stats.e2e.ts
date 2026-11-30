@@ -27,7 +27,7 @@ function events() {
 }
 
 test("the statistics section shows today's numbers and switches to seven days", async ({ page }, info) => {
-  await page.setViewportSize({ width: 640, height: 900 });
+  await page.setViewportSize({ width: 640, height: 1500 });
   await page.clock.setFixedTime(NOW);
   await mockTauri(page, {
     get_language: { setting: "ja", lang: "ja" },
@@ -51,4 +51,9 @@ test("the statistics section shows today's numbers and switches to seven days", 
   await expect(numbers.locator("dd").nth(0)).toHaveText("3");
   await expect(page.locator("#stats-days .col")).toHaveCount(7);
   await page.screenshot({ path: info.outputPath("stats-week.png"), fullPage: true });
+
+  await page.getByText("30 日間").click();
+  await expect(page.locator("#stats-days .col")).toHaveCount(30);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.screenshot({ path: info.outputPath("stats-month-dark.png"), fullPage: true });
 });

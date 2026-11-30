@@ -527,13 +527,15 @@ dialog p {
 /* 縦の棒。高さは statsView.ts が最大の値に対する割合で決める。 */
 .columns {
   display: grid;
-  grid-template-columns: repeat(var(--count, 24), 1fr);
+  /* 日付の目盛りは隣の列へはみ出してよいので、文字の幅で列を広げない。 */
+  grid-template-columns: repeat(var(--count, 24), minmax(0, 1fr));
   gap: 2px;
   height: 104px;
 }
 
 .columns .col {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr auto;
   min-width: 0;
 }
@@ -562,6 +564,11 @@ dialog p {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* 右端の目盛りは、はみ出す向きを左にして枠の内側に収める。 */
+.columns .col:last-child .tick {
+  justify-self: end;
 }
 
 /* 横の棒。名前、棒、値の三列に揃える。 */

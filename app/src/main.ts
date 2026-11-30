@@ -677,6 +677,11 @@ async function openMenu(ctx: ContextTarget = {}): Promise<void> {
       action: markAllRead,
     }),
     await PredefinedMenuItem.new({ item: "Separator" }),
+    // 文言はトレイのメニューと同じく、今日の記録があれば要約にする。
+    await MenuItem.new({
+      text: trayStatsSent ?? t("統計…", "Statistics…"),
+      action: () => void invoke("open_stats").catch((e) => console.error("open stats", e)),
+    }),
     await MenuItem.new({
       text: t("設定…", "Settings…"),
       action: () => void invoke("open_settings").catch((e) => console.error("open settings", e)),

@@ -511,6 +511,7 @@ fn main() {
             remove_session,
             copy_text,
             settings::open_settings,
+            settings::open_stats,
             settings::close_settings,
             app_icons,
             set_hit_regions,
