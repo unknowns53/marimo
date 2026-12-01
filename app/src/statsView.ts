@@ -102,7 +102,7 @@ function render(s: StatsSummary): void {
     );
   }
 
-  bars($("stats-tools"), s.tools.slice(0, TOP).map(([name, n]) => ({ name, value: n, text: String(n) })));
+  bars($("stats-tools"), s.tools.map(([name, n]) => ({ name, value: n, text: String(n) })));
   bars(
     $("stats-providers"),
     s.providers.map(([p, ms]) => ({ name: PROVIDER_NAME[p] ?? p, value: ms, text: formatDuration(ms) })),

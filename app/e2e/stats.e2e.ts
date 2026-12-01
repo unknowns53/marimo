@@ -18,7 +18,11 @@ function events() {
   ];
   return [
     ...turn("claude", "yesterday", "enrai", at(-20), at(-18), ["Read", "Edit"]),
-    ...turn("claude", "a", "marimo", at(0, 10), at(0, 40), ["Read", "Read", "Bash", "Edit", "Read"]),
+    // ツールの一覧が枠の中でスクロールするだけの種類を入れる。
+    ...turn("claude", "a", "marimo", at(0, 10), at(0, 40), [
+      "Read", "Read", "Bash", "Edit", "Read",
+      "Write", "Grep", "Glob", "WebFetch", "WebSearch", "Agent", "Skill", "ToolSearch", "TaskStop",
+    ]),
     { t: at(0, 20), p: "claude", s: "a", e: "status", from: "working", to: "waiting", r: "marimo" },
     { t: at(0, 25), p: "claude", s: "a", e: "status", from: "waiting", to: "working", r: "marimo" },
     { t: at(0, 22), p: "claude", s: "a", e: "agent" },
@@ -45,6 +49,7 @@ test("the statistics section shows today's numbers and switches to seven days", 
   await expect(numbers.locator("dd").nth(2)).toHaveText("50分");
   await expect(page.locator("#stats-days-group")).toBeHidden();
   await expect(page.locator("#stats-tools .name").first()).toHaveText("Read");
+  await expect(page.locator("#stats-tools .row")).toHaveCount(14);
   await page.screenshot({ path: info.outputPath("stats-today.png"), fullPage: true });
 
   await page.getByText("7 日間").click();

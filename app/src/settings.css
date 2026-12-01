@@ -567,16 +567,24 @@ dialog p {
   justify-self: end;
 }
 
-/* 横の棒。名前、棒、値の三列に揃える。 */
+/* 横の棒。名前、棒、値の三列に揃える。値の列を固定の幅にして、値の桁が増えても棒の長さの基準と
+   ほかの欄との揃いを変えない。 */
 .bars {
   display: grid;
-  grid-template-columns: minmax(0, 150px) 1fr auto;
+  grid-template-columns: minmax(0, 150px) 1fr 88px;
   gap: 5px 10px;
   align-items: center;
 }
 
 .bars .row {
   display: contents;
+}
+
+/* ツールは全件を並べ、10 行ほどを超えた分は枠の中でスクロールする。 */
+.bars.scroll {
+  max-height: 240px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .bars .name {
