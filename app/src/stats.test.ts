@@ -44,10 +44,12 @@ describe("summarize", () => {
       // 記録を始める前から作業中だったセッションは、最初の記録から数える。
       { t: T0 + 70 * MIN, p: "claude", s: "e", e: "tool", name: "Read" },
       { t: T0 + 75 * MIN, p: "claude", s: "e", e: "tool", name: "Read" },
-      // 完了のあとに記録されたツールの呼び出しでは、最初の記録まで遡らない。
+      // 完了から PreToolUse で作業中に戻るときは、ツールの記録が状態の記録より先に並ぶ。完了していた間は数えない。
       status("f", T0 + 5 * MIN, "idle", "working"),
       status("f", T0 + 6 * MIN, "working", "done"),
       { t: T0 + 85 * MIN, p: "claude", s: "f", e: "tool", name: "Edit" },
+      status("f", T0 + 85 * MIN, "done", "working"),
+      status("f", T0 + 87 * MIN, "working", "done"),
     ];
     const now = T0 + 90 * MIN;
     const s = summarize(events, rangeStart("today", T0), now, new Set(["claude:d", "claude:e"]));
@@ -55,7 +57,7 @@ describe("summarize", () => {
     expect(s).toMatchObject({
       sessions: 7,
       turns: 2,
-      busyMs: (10 + 40 + 20 + 5 + 10 + 20 + 1) * MIN,
+      busyMs: (10 + 40 + 20 + 5 + 10 + 20 + 1 + 2) * MIN,
       activeMs: (10 + 50 + 5 + 20) * MIN,
       longestMs: 40 * MIN,
       waits: 2,
@@ -69,11 +71,11 @@ describe("summarize", () => {
         ["Edit", 2],
       ],
       providers: [
-        ["claude", 86 * MIN],
+        ["claude", 88 * MIN],
         ["codex", 20 * MIN],
       ],
       repos: [
-        ["marimo", 66 * MIN],
+        ["marimo", 68 * MIN],
         ["enrai", 20 * MIN],
       ],
     });
