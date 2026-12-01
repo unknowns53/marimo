@@ -686,6 +686,10 @@ async function openMenu(ctx: ContextTarget = {}): Promise<void> {
       text: t("設定…", "Settings…"),
       action: openSettings,
     }),
+    await MenuItem.new({
+      text: t("ヘルプ", "Help"),
+      action: () => void invoke("open_help").catch((e) => console.error("open help", e)),
+    }),
     await MenuItem.new({ text: t("終了", "Quit"), action: () => void invoke("quit") }),
   ];
   const menu = await Menu.new({ items });

@@ -54,6 +54,7 @@ Right-click the icon to open the following menu. When sessions need your attenti
 | Update Available: X | Appears only when a newer stable version exists. Choosing it opens the settings window at **Updates** (see [Checking for updates](#checking-for-updates)) |
 | Statistics…, Today: N turns, Xh Ym | When there are records for today, shows today's number of turns and active time. Choosing it opens the settings window at **Statistics** (see [Statistics](#statistics)) |
 | Settings… | Opens the settings window (see [Settings](#settings)) |
+| Help | Opens this guide in the display language in your default browser. It opens the document on the main branch on GitHub, so it needs an internet connection |
 | Quit | Quits marimo |
 
 The icon is colored only when some session needs your attention. When there are both waiting and error sessions, the icon shows waiting, following the same priority as the character's expression. An error you have marked as read no longer affects the icon, just as in the panel.
@@ -74,7 +75,7 @@ When you right-click a session row in the panel, session-specific items appear a
 
 ## Settings
 
-Choose **Settings…** from the right-click menu or the icon's menu to open the "marimo Settings" window. If it is already open, it comes to the front. This is an ordinary window with a frame, and you close it with its close button or the Esc key. Changes made in the window apply to the character and panel immediately, and are saved for the next start (see [Files and data](development.md#files-and-data) for where). If you change the display from a menu or by clicking the character while the window is open, the window follows.
+Choose **Settings…** from the right-click menu or the icon's menu, or press the gear button at the right end of the usage limits row in the panel, to open the "marimo Settings" window. If it is already open, it comes to the front. This is an ordinary window with a frame, and you close it with its close button or the Esc key. Changes made in the window apply to the character and panel immediately, and are saved for the next start (see [Files and data](development.md#files-and-data) for where). If you change the display from a menu or by clicking the character while the window is open, the window follows.
 
 The left side of the window lists eight sections: **Display**, **Bubbles**, **Character**, **Usage limits**, **Statistics**, **Shortcuts**, **Updates**, and **General**. The settings of the selected section appear on the right. **Display** is selected when the window opens.
 
