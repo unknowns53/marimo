@@ -42,7 +42,7 @@ test("the statistics section shows today's numbers and switches to seven days", 
   const numbers = page.locator("#stats-numbers");
   await expect(numbers.locator("dd").nth(0)).toHaveText("2");
   await expect(numbers.locator("dd").nth(1)).toHaveText("2");
-  await expect(numbers.locator("dd").nth(2)).toHaveText("55分");
+  await expect(numbers.locator("dd").nth(2)).toHaveText("50分");
   await expect(page.locator("#stats-days-group")).toBeHidden();
   await expect(page.locator("#stats-tools .name").first()).toHaveText("Read");
   await page.screenshot({ path: info.outputPath("stats-today.png"), fullPage: true });

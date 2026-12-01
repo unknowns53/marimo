@@ -126,11 +126,11 @@ marimo checks GitHub for a newer stable version 3 seconds after starting and onc
 
 | Item | How it is counted |
 | --- | --- |
-| Sessions | Sessions that received a prompt or were working during the period |
+| Sessions | Sessions that received a prompt, were working, or were waiting during the period |
 | Turns | Prompts you sent. Instructions to subagents are not counted |
-| Active time | Time during which any session was working or waiting. Overlapping sessions are counted once |
-| Sum over sessions | The sum of each session's working and waiting time. Overlapping sessions are added together |
-| Longest turn | The longest time from becoming working until done, error, or idle. A turn that started before the period is compared by its whole length |
+| Active time | Time during which any session was working. Waiting time is not included, and overlapping sessions are counted once |
+| Sum over sessions | The sum of each session's working time. Overlapping sessions are added together |
+| Longest turn | The most working time in one turn, from becoming working until done, error, or idle. Waits within the turn are excluded, and a turn that started before the period is compared by its whole length |
 | Waiting for you | How many times a session started waiting for approval, and the total time spent waiting |
 | Errors, Subagents, Compactions | How many times a session hit an error, a subagent started, and a conversation was compacted |
 

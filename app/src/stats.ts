@@ -31,13 +31,14 @@ export function rangeStart(range: StatsRange, now: number): number {
 export const LOOKBACK_MS = DAY_MS;
 
 export interface StatsSummary {
-  /** 範囲の中でプロンプトを受けたか作業していたセッションの数。 */
+  /** 範囲の中でプロンプトを受けたか、作業中か確認待ちだったセッションの数。 */
   sessions: number;
   turns: number;
-  /** 作業中と確認待ちの時間を、並行したセッションの分も足した合計。 */
+  /** 作業中の時間を、並行したセッションの分も足した合計。確認待ちの時間は waitMs に分ける。 */
   busyMs: number;
-  /** どれかのセッションが作業中か確認待ちだった時間。 */
+  /** どれかのセッションが作業中だった時間。 */
   activeMs: number;
+  /** ターンの中の作業中の時間の最大。確認待ちを挟んでも一つのターンとして足す。 */
   longestMs: number;
   waits: number;
   waitMs: number;
@@ -60,11 +61,12 @@ type Interval = [number, number];
 const busy = (s: Status) => s === "working" || s === "waiting";
 
 /**
- * 記録を [from, now] の範囲で集計する。live は今作業中か確認待ちのセッションのキー（`${p}:${s}`）で、
+ * 記録を [from, now] の範囲で集計する。時間は作業中の区間だけを数え、確認待ちの区間は waitMs に分ける。
+ * live は今作業中か確認待ちのセッションのキー（`${p}:${s}`）で、
  * 終わりの記録がまだ無い区間を今まで続いているものとして数える。live に無いのに終わりの記録が無い区間は、
  * marimo が終わりを書けなかったものなので、そのセッションの最後の記録で閉じる。
  * 記録を始める前から作業中だったセッションには作業中になった記録が無いので、ツールの呼び出しか、作業中から
- * 抜けた記録を見た時点で、そのセッションの最初の記録から作業中だったとみなす。ツールを呼ぶ間は必ず作業中である。
+ * 抜けた記録を見た時点で、そのセッションの最初の記録から作業中だったとみなす。ツールを呼ぶ間は確認待ちでなければ作業中である。
  * 状態の記録を一度でも見たセッションにはこの見なしを当てない。完了から PreToolUse で作業中に戻るときは、同じ時刻の
  * ツールの記録が状態の記録より先に並ぶので、当てると完了していた間まで作業中として数えてしまう。
  */
@@ -72,11 +74,22 @@ export function summarize(events: StatEvent[], from: number, now: number, live: 
   const sorted = [...events].sort((a, b) => a.t - b.t);
   const inRange = (t: number) => t >= from && t <= now;
   const busySpans: { key: string; p: Provider; span: Interval }[] = [];
-  const waitSpans: Interval[] = [];
+  const waitSpans: { key: string; span: Interval }[] = [];
+  const turnSpans: { ms: number; end: number }[] = [];
   const open = new Map<
     string,
-    { busy?: number; wait?: number; first: number; last: number; p: Provider; known?: boolean }
+    { busy?: number; wait?: number; turn: number; first: number; last: number; p: Provider; status?: Status }
   >();
+  const closeBusy = (key: string, o: { busy?: number; turn: number; p: Provider }, end: number) => {
+    if (o.busy === undefined) return;
+    busySpans.push({ key, p: o.p, span: [o.busy, end] });
+    o.turn += end - o.busy;
+    o.busy = undefined;
+  };
+  const endTurn = (o: { turn: number }, end: number) => {
+    if (o.turn > 0) turnSpans.push({ ms: o.turn, end });
+    o.turn = 0;
+  };
   const repoOf = new Map<string, string>();
   const counted = new Set<string>();
   const tools = new Map<string, number>();
@@ -88,7 +101,7 @@ export function summarize(events: StatEvent[], from: number, now: number, live: 
 
   for (const ev of sorted) {
     const key = `${ev.p}:${ev.s}`;
-    const o = open.get(key) ?? { first: ev.t, last: ev.t, p: ev.p };
+    const o = open.get(key) ?? { turn: 0, first: ev.t, last: ev.t, p: ev.p };
     open.set(key, o);
     o.last = ev.t;
     if ((ev.e === "prompt" || ev.e === "status") && ev.r) repoOf.set(key, ev.r);
@@ -102,7 +115,7 @@ export function summarize(events: StatEvent[], from: number, now: number, live: 
         break;
       case "tool":
         if (here) tools.set(ev.name, (tools.get(ev.name) ?? 0) + 1);
-        o.busy ??= o.known ? ev.t : o.first;
+        if (o.status !== "waiting") o.busy ??= o.status ? ev.t : o.first;
         break;
       case "agent":
         if (here) agents++;
@@ -111,19 +124,17 @@ export function summarize(events: StatEvent[], from: number, now: number, live: 
         if (here) compactions++;
         break;
       case "status":
-        if (busy(ev.from) && o.busy === undefined) o.busy = o.known ? ev.t : o.first;
-        o.known = true;
-        if (busy(ev.to) && o.busy === undefined) o.busy = ev.t;
-        if (!busy(ev.to) && o.busy !== undefined) {
-          busySpans.push({ key, p: ev.p, span: [o.busy, ev.t] });
-          o.busy = undefined;
-        }
+        if (ev.from === "working" && o.busy === undefined) o.busy = o.status ? ev.t : o.first;
+        o.status = ev.to;
+        if (ev.to === "working") o.busy ??= ev.t;
+        else closeBusy(key, o, ev.t);
+        if (!busy(ev.to)) endTurn(o, ev.t);
         if (ev.to === "waiting" && o.wait === undefined) {
           o.wait = ev.t;
           if (here) waits++;
         }
         if (ev.to !== "waiting" && o.wait !== undefined) {
-          waitSpans.push([o.wait, ev.t]);
+          waitSpans.push({ key, span: [o.wait, ev.t] });
           o.wait = undefined;
         }
         if (ev.to === "error" && here) errors++;
@@ -132,8 +143,9 @@ export function summarize(events: StatEvent[], from: number, now: number, live: 
   }
   for (const [key, o] of open) {
     const end = live.has(key) ? now : o.last;
-    if (o.busy !== undefined) busySpans.push({ key, p: o.p, span: [o.busy, end] });
-    if (o.wait !== undefined) waitSpans.push([o.wait, end]);
+    closeBusy(key, o, end);
+    endTurn(o, end);
+    if (o.wait !== undefined) waitSpans.push({ key, span: [o.wait, end] });
   }
 
   const clip = ([a, b]: Interval): Interval | null => {
@@ -145,7 +157,6 @@ export function summarize(events: StatEvent[], from: number, now: number, live: 
   const repos = new Map<string, number>();
   const clipped: Interval[] = [];
   let busyMs = 0;
-  let longestMs = 0;
   for (const { key, p, span } of busySpans) {
     const c = clip(span);
     if (!c) continue;
@@ -153,15 +164,18 @@ export function summarize(events: StatEvent[], from: number, now: number, live: 
     clipped.push(c);
     counted.add(key);
     busyMs += ms;
-    longestMs = Math.max(longestMs, span[1] - span[0]);
     providers.set(p, (providers.get(p) ?? 0) + ms);
     const repo = repoOf.get(key);
     if (repo) repos.set(repo, (repos.get(repo) ?? 0) + ms);
   }
-  const waitMs = waitSpans.reduce((sum, span) => {
+  let waitMs = 0;
+  for (const { key, span } of waitSpans) {
     const c = clip(span);
-    return sum + (c ? c[1] - c[0] : 0);
-  }, 0);
+    if (!c) continue;
+    counted.add(key);
+    waitMs += c[1] - c[0];
+  }
+  const longestMs = Math.max(0, ...turnSpans.filter(({ end }) => end > from).map(({ ms }) => ms));
 
   const union = mergeIntervals(clipped);
   const hours = Array.from({ length: 24 }, () => 0);
