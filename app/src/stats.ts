@@ -65,13 +65,18 @@ const busy = (s: Status) => s === "working" || s === "waiting";
  * marimo が終わりを書けなかったものなので、そのセッションの最後の記録で閉じる。
  * 記録を始める前から作業中だったセッションには作業中になった記録が無いので、ツールの呼び出しか、作業中から
  * 抜けた記録を見た時点で、そのセッションの最初の記録から作業中だったとみなす。ツールを呼ぶ間は必ず作業中である。
+ * 状態の記録を一度でも見たセッションにはこの見なしを当てない。完了のあとにツールの呼び出しが一件だけ記録される
+ * ことがあり、当てると開いたまま放っておいた時間まで作業中として数えてしまう。
  */
 export function summarize(events: StatEvent[], from: number, now: number, live: ReadonlySet<string>): StatsSummary {
   const sorted = [...events].sort((a, b) => a.t - b.t);
   const inRange = (t: number) => t >= from && t <= now;
   const busySpans: { key: string; p: Provider; span: Interval }[] = [];
   const waitSpans: Interval[] = [];
-  const open = new Map<string, { busy?: number; wait?: number; first: number; last: number; p: Provider }>();
+  const open = new Map<
+    string,
+    { busy?: number; wait?: number; first: number; last: number; p: Provider; known?: boolean }
+  >();
   const repoOf = new Map<string, string>();
   const counted = new Set<string>();
   const tools = new Map<string, number>();
@@ -97,7 +102,7 @@ export function summarize(events: StatEvent[], from: number, now: number, live: 
         break;
       case "tool":
         if (here) tools.set(ev.name, (tools.get(ev.name) ?? 0) + 1);
-        o.busy ??= o.first;
+        o.busy ??= o.known ? ev.t : o.first;
         break;
       case "agent":
         if (here) agents++;
@@ -106,7 +111,8 @@ export function summarize(events: StatEvent[], from: number, now: number, live: 
         if (here) compactions++;
         break;
       case "status":
-        if (busy(ev.from) && o.busy === undefined) o.busy = o.first;
+        if (busy(ev.from) && o.busy === undefined) o.busy = o.known ? ev.t : o.first;
+        o.known = true;
         if (busy(ev.to) && o.busy === undefined) o.busy = ev.t;
         if (!busy(ev.to) && o.busy !== undefined) {
           busySpans.push({ key, p: ev.p, span: [o.busy, ev.t] });

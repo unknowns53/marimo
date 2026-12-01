@@ -44,14 +44,18 @@ describe("summarize", () => {
       // 記録を始める前から作業中だったセッションは、最初の記録から数える。
       { t: T0 + 70 * MIN, p: "claude", s: "e", e: "tool", name: "Read" },
       { t: T0 + 75 * MIN, p: "claude", s: "e", e: "tool", name: "Read" },
+      // 完了のあとに記録されたツールの呼び出しでは、最初の記録まで遡らない。
+      status("f", T0 + 5 * MIN, "idle", "working"),
+      status("f", T0 + 6 * MIN, "working", "done"),
+      { t: T0 + 85 * MIN, p: "claude", s: "f", e: "tool", name: "Edit" },
     ];
     const now = T0 + 90 * MIN;
     const s = summarize(events, rangeStart("today", T0), now, new Set(["claude:d", "claude:e"]));
 
     expect(s).toMatchObject({
-      sessions: 6,
+      sessions: 7,
       turns: 2,
-      busyMs: (10 + 40 + 20 + 5 + 10 + 20) * MIN,
+      busyMs: (10 + 40 + 20 + 5 + 10 + 20 + 1) * MIN,
       activeMs: (10 + 50 + 5 + 20) * MIN,
       longestMs: 40 * MIN,
       waits: 2,
@@ -62,14 +66,14 @@ describe("summarize", () => {
       tools: [
         ["Read", 3],
         ["Bash", 2],
-        ["Edit", 1],
+        ["Edit", 2],
       ],
       providers: [
-        ["claude", 85 * MIN],
+        ["claude", 86 * MIN],
         ["codex", 20 * MIN],
       ],
       repos: [
-        ["marimo", 65 * MIN],
+        ["marimo", 66 * MIN],
         ["enrai", 20 * MIN],
       ],
     });
