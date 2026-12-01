@@ -734,8 +734,9 @@ body {
   background: rgba(255, 255, 255, 0.12);
 }
 
-/* 行の不透明度 0.85 に重なるので、行全体が古いときの 0.4 と同じ濃さになるようにする。 */
-.limit-group.stale {
+/* 欄の不透明度 0.85 に重ねて 0.4 の濃さにする。全部の値が古いときも値の列だけを薄くし、設定のボタンは薄くしない。 */
+.limit-group.stale,
+#limits.stale .limit-values {
   opacity: 0.47;
 }
 
@@ -750,10 +751,6 @@ body {
   margin-top: 0;
   padding-top: 0;
   border-top: none;
-}
-
-#limits.stale {
-  opacity: 0.4;
 }
 
 /* 前面に無いウィンドウでも読めるよう、title の代わりに tooltip.ts が出す。文字の大きさはパネルの倍率に、
