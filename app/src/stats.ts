@@ -6,7 +6,7 @@ import type { Provider, Snapshot, Status } from "./types";
 export type StatEvent = { t: number; p: Provider; s: string } & (
   | { e: "prompt"; r?: string }
   | { e: "status"; from: Status; to: Status; r?: string }
-  | { e: "tool"; name: string }
+  | { e: "tool"; name: string; cmd?: string }
   | { e: "agent" }
   | { e: "compact" }
 );
@@ -45,7 +45,7 @@ export interface StatsSummary {
   errors: number;
   agents: number;
   compactions: number;
-  /** 多い順。 */
+  /** 多い順。シェルのコマンドは「Bash: git」のようにコマンドの名前ごとに分ける。 */
   tools: [string, number][];
   /** 地方時の時ごとの activeMs。 */
   hours: number[];
@@ -114,7 +114,10 @@ export function summarize(events: StatEvent[], from: number, now: number, live: 
         }
         break;
       case "tool":
-        if (here) tools.set(ev.name, (tools.get(ev.name) ?? 0) + 1);
+        if (here) {
+          const name = ev.cmd ? `${ev.name}: ${ev.cmd}` : ev.name;
+          tools.set(name, (tools.get(name) ?? 0) + 1);
+        }
         if (o.status !== "waiting") o.busy ??= o.status ? ev.t : o.first;
         break;
       case "agent":

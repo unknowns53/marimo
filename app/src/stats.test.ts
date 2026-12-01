@@ -25,7 +25,9 @@ describe("summarize", () => {
       status("old", rangeStart("today", T0) + 10 * MIN, "working", "done"),
       { t: T0, p: "claude", s: "a", e: "prompt", r: "marimo" },
       status("a", T0, "idle", "working"),
-      { t: T0 + MIN, p: "claude", s: "a", e: "tool", name: "Bash" },
+      // シェルのコマンドはコマンドの名前ごとに数える。名前の無い記録は Bash のまま数える。
+      { t: T0 + MIN, p: "claude", s: "a", e: "tool", name: "Bash", cmd: "git" },
+      { t: T0 + 2 * MIN, p: "claude", s: "a", e: "tool", name: "Bash", cmd: "git" },
       { t: T0 + 2 * MIN, p: "claude", s: "a", e: "tool", name: "Bash" },
       { t: T0 + 2 * MIN, p: "claude", s: "a", e: "tool", name: "Read" },
       // 確認待ちの間は時間に数えず、確認待ちを挟んだ前後の作業は一つのターンとして足す。
@@ -68,8 +70,9 @@ describe("summarize", () => {
       compactions: 0,
       tools: [
         ["Read", 3],
-        ["Bash", 2],
+        ["Bash: git", 2],
         ["Edit", 2],
+        ["Bash", 1],
       ],
       providers: [
         ["claude", 73 * MIN],
