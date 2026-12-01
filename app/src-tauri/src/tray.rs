@@ -37,6 +37,7 @@ const MARK_ALL_READ: &str = "tray:mark-all-read";
 const UPDATE: &str = "tray:update";
 const STATS: &str = "tray:stats";
 const SETTINGS: &str = "tray:settings";
+const HELP: &str = "tray:help";
 const QUIT: &str = "tray:quit";
 
 pub struct Tray {
@@ -55,6 +56,7 @@ pub struct Tray {
     // 今日の要約はフロントエンドが記録を集計して送ってくる。届くまでと言語を変えた直後は stats_label を出す。
     stats: MenuItem<Wry>,
     settings: MenuItem<Wry>,
+    help: MenuItem<Wry>,
     quit: MenuItem<Wry>,
     // 新しいバージョンがあるときだけ「統計…」の上に差し込む項目と、その版。言語を変えたら版から文言を作り直す。
     update: Mutex<Option<(String, MenuItem<Wry>)>>,
@@ -108,6 +110,7 @@ impl Tray {
             self.mark_all_read.set_text(mark_all_read_label(lang)),
             self.stats.set_text(stats_label(lang)),
             self.settings.set_text(settings_label(lang)),
+            self.help.set_text(help_label(lang)),
             self.quit.set_text(quit_label(lang)),
         ]
         .into_iter()
@@ -337,6 +340,10 @@ fn settings_label(lang: Lang) -> &'static str {
     lang.pick("設定…", "Settings…")
 }
 
+fn help_label(lang: Lang) -> &'static str {
+    lang.pick("ヘルプ", "Help")
+}
+
 fn quit_label(lang: Lang) -> &'static str {
     lang.pick("終了", "Quit")
 }
@@ -415,6 +422,7 @@ pub fn build(app: &AppHandle, display: PanelDisplay, lang: Lang) -> tauri::Resul
     )?;
     let stats = MenuItem::with_id(app, STATS, stats_label(lang), true, None::<&str>)?;
     let settings = MenuItem::with_id(app, SETTINGS, settings_label(lang), true, None::<&str>)?;
+    let help = MenuItem::with_id(app, HELP, help_label(lang), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, QUIT, quit_label(lang), true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
@@ -430,6 +438,7 @@ pub fn build(app: &AppHandle, display: PanelDisplay, lang: Lang) -> tauri::Resul
             &PredefinedMenuItem::separator(app)?,
             &stats,
             &settings,
+            &help,
             &quit,
         ],
     )?;
@@ -466,6 +475,7 @@ pub fn build(app: &AppHandle, display: PanelDisplay, lang: Lang) -> tauri::Resul
         mark_all_read,
         stats,
         settings,
+        help,
         quit,
         update: Mutex::new(None),
         lang: Mutex::new(lang),
@@ -522,6 +532,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         }
         STATS => crate::settings::open_section(app, "stats"),
         SETTINGS => crate::settings::open(app),
+        HELP => crate::open_help_page(app),
         UPDATE => crate::settings::open_section(app, "update"),
         QUIT => app.exit(0),
         id if id.starts_with(SESSION_PREFIX) => {

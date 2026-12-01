@@ -413,6 +413,23 @@ fn quit(app: AppHandle) {
     app.exit(0);
 }
 
+#[tauri::command]
+fn open_help(app: AppHandle) {
+    open_help_page(&app);
+}
+
+/// 表示中の言語の使い方の文書を、既定のブラウザで開く。
+pub fn open_help_page(app: &AppHandle) {
+    focus::open_external_url(&help_url(lang(app)));
+}
+
+// 入れている版のタグではなく main の文書を開く。プレリリースのタグは、同じ版の正式なリリースを出すと
+// CI が消すので、プレリリースを入れている人の開く先が無くなる。
+fn help_url(lang: Lang) -> String {
+    let doc = lang.pick("usage.ja.md", "usage.md");
+    format!("https://github.com/{}/blob/main/docs/{doc}", update::REPO)
+}
+
 /// 自動起動の登録は、有効にした時点の実行ファイルのパスを指したまま残る。有効かどうかは
 /// 登録の名前だけで判定されるので、別の場所の実行ファイルで有効にした登録が残っていても
 /// メニューには有効と出て、ログイン時にはそちらが起動する。有効なら今の実行ファイルで
@@ -519,6 +536,7 @@ fn main() {
             update::check_update,
             update::install_update,
             update::open_release_notes,
+            open_help,
             quit
         ])
         .setup(move |app| {

@@ -21,7 +21,7 @@ use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter};
 
 // GitHub Actions がビルドのときに入れるので、フォークの CI でビルドしたものはフォークのリリースを探す。
-const REPO: &str = match option_env!("GITHUB_REPOSITORY") {
+pub(crate) const REPO: &str = match option_env!("GITHUB_REPOSITORY") {
     Some(repo) => repo,
     None => "unknowns53/marimo",
 };
