@@ -580,7 +580,7 @@ dialog p {
   display: contents;
 }
 
-/* ツールは全件を並べ、10 行ほどを超えた分は枠の中でスクロールする。 */
+/* ツールとリポジトリは全件を並べ、10 行ほどを超えた分は枠の中でスクロールする。 */
 .bars.scroll {
   max-height: 240px;
   overflow-y: auto;

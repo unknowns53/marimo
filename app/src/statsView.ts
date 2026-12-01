@@ -5,7 +5,6 @@ import { t } from "./i18n";
 import { LOOKBACK_MS, liveKeys, rangeStart, STATS_RANGES, summarize, type StatEvent, type StatsRange, type StatsSummary } from "./stats";
 import type { Snapshot } from "./types";
 
-const TOP = 10;
 const REFRESH_MS = 60_000;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -107,7 +106,7 @@ function render(s: StatsSummary): void {
     $("stats-providers"),
     s.providers.map(([p, ms]) => ({ name: PROVIDER_NAME[p] ?? p, value: ms, text: formatDuration(ms) })),
   );
-  bars($("stats-repos"), s.repos.slice(0, TOP).map(([name, ms]) => ({ name, value: ms, text: formatDuration(ms) })));
+  bars($("stats-repos"), s.repos.map(([name, ms]) => ({ name, value: ms, text: formatDuration(ms) })));
   for (const id of ["stats-tools", "stats-providers", "stats-repos"]) {
     $(`${id}-group`).hidden = $(id).childElementCount === 0;
   }
