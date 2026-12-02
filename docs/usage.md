@@ -136,6 +136,8 @@ marimo checks GitHub for a newer stable version 3 seconds after starting and onc
 
 Below these, bar charts show active time by hour and by day (7 and 30 days only), the number of calls for each tool name, and working time by agent and by repository, listing every entry, most first. Tools and repositories scroll inside their box when there are many. Hover over a bar by hour or by day to see its value. Shell commands are counted by the name of the first command they run, such as **Bash: git**. Setup such as `cd` and variable assignments is skipped to find the next command. Commands not in a fixed list, and records from before this split was added, appear as **Bash** alone. A turn that continued from the previous day counts only the part inside the period toward time.
 
+The marimo in the jar to the right of the heading grows with the total active time since recording began. The total appears below it, and hovering shows it down to the minute. The marimo grows with the logarithm of the time and fills the jar at about 1,000 hours. The total does not depend on the chosen period. Because record files are deleted after 32 days, the totals of finished days are kept in a separate file, and the total is counted from there. Daily totals are saved when Statistics is opened and every 6 hours while marimo is running. Records from a stretch of 30 days or more in which marimo was not started may be missing from the total.
+
 ### Background opacity
 
 The **Background opacity** slider changes how solid the panel background is, from 20% to 100% in steps of 5%. The default is 80%. The panel background changes as you move the slider, and the current value, such as "80%", appears to the right of the slider. The value is saved when you release the mouse button.

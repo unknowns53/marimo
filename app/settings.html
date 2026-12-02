@@ -115,11 +115,19 @@
         </section>
 
         <section id="section-stats" hidden>
-          <h1 class="title" data-en="Statistics">統計</h1>
-          <div class="segmented" role="radiogroup" aria-label="期間" data-en-aria-label="Period">
-            <label><input type="radio" name="stats_range" value="today" checked /><span data-en="Today">今日</span></label>
-            <label><input type="radio" name="stats_range" value="week" /><span data-en="7 days">7 日間</span></label>
-            <label><input type="radio" name="stats_range" value="month" /><span data-en="30 days">30 日間</span></label>
+          <div class="stats-head">
+            <div>
+              <h1 class="title" data-en="Statistics">統計</h1>
+              <div class="segmented" role="radiogroup" aria-label="期間" data-en-aria-label="Period">
+                <label><input type="radio" name="stats_range" value="today" checked /><span data-en="Today">今日</span></label>
+                <label><input type="radio" name="stats_range" value="week" /><span data-en="7 days">7 日間</span></label>
+                <label><input type="radio" name="stats_range" value="month" /><span data-en="30 days">30 日間</span></label>
+              </div>
+            </div>
+            <figure class="marimo" id="stats-marimo" hidden>
+              <div id="stats-marimo-art"></div>
+              <figcaption id="stats-marimo-total"></figcaption>
+            </figure>
           </div>
           <p id="stats-empty" class="sub" hidden data-en="No records for this period">この期間の記録はありません</p>
           <div id="stats-body" hidden>

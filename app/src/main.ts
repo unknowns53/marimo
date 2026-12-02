@@ -4,6 +4,7 @@ import { CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu } from "@tau
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 
+import { syncActiveTotal } from "./activeDays";
 import { Bubble } from "./bubble";
 import {
   Acknowledged,
@@ -767,6 +768,13 @@ async function syncTrayStats(): Promise<void> {
   }
 }
 
+// 統計の欄を開かない日が続いても、記録のファイルが消える前に日ごとの合計を残す。
+const ACTIVE_DAYS_MS = 6 * 60 * 60_000;
+
+function syncActiveDays(): void {
+  syncActiveTotal(liveKeys(snapshot)).catch((e: unknown) => console.error("active days", e));
+}
+
 // 言語を変えたときは、文言を持つものをすべて作り直す。スナップショットと同じ列に並べ、セリフを読み直している間に
 // 届いたスナップショットが古い言語のセリフで吹き出しを出さないようにする。
 async function applyLanguage(language: LanguageState): Promise<void> {
@@ -861,6 +869,8 @@ async function start(): Promise<void> {
   window.setInterval(redrawPanel, PANEL_REFRESH_MS);
   void syncTrayStats();
   window.setInterval(() => void syncTrayStats(), TRAY_STATS_MS);
+  syncActiveDays();
+  window.setInterval(syncActiveDays, ACTIVE_DAYS_MS);
   holdRowsWhilePressed(panelElements.rows, redrawPanel);
   // 倍率の変更や行の増減で形が変わったら、クリックを受け取る領域を送り直す。
   const observer = new ResizeObserver(() => {

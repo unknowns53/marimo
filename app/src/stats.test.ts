@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { rangeStart, summarize, type StatEvent } from "./stats";
+import { activeTotal, rangeStart, summarize, totalFrom, type StatEvent } from "./stats";
 import type { Status } from "./types";
 
 const MIN = 60_000;
@@ -87,5 +87,25 @@ describe("summarize", () => {
     expect(s.hours[10]).toBe(45 * MIN);
     expect(s.hours[11]).toBe(25 * MIN);
     expect(s.days).toEqual([{ start: rangeStart("today", T0), ms: 80 * MIN }]);
+  });
+});
+
+describe("active total", () => {
+  // 地方時の 2026-12-10 15:00。一昨日の 12/8 までが確定する。
+  const now = new Date(2026, 11, 10, 15, 0).getTime();
+  const day = (d: number, ms: number) => ({ start: new Date(2026, 11, d).getTime(), ms });
+
+  it("keeps saved days, settles the days before yesterday and counts the rest without saving them", () => {
+    const saved = { "2026-11-01": 100, "2026-12-06": 200 };
+    expect(new Date(totalFrom(saved, now))).toEqual(new Date(2026, 11, 7));
+    const { totalMs, fresh } = activeTotal(saved, [day(6, 999), day(7, 10), day(8, 20), day(9, 40), day(10, 80)], now);
+    expect(fresh).toEqual({ "2026-12-07": 10, "2026-12-08": 20 });
+    expect(totalMs).toBe(100 + 200 + 10 + 20 + 40 + 80);
+  });
+
+  it("starts from the oldest kept records when nothing is saved or the last saved day is too old", () => {
+    for (const saved of [{}, { "2026-10-01": 5 }] as Record<string, number>[]) {
+      expect(new Date(totalFrom(saved, now))).toEqual(new Date(2026, 10, 10));
+    }
   });
 });

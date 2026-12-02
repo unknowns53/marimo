@@ -15,7 +15,7 @@ mod update;
 mod watch;
 mod window_pos;
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
 use marimo_core::{Lang, LangSetting, MarimoHome, Provider, Snapshot, stats, store};
@@ -175,6 +175,16 @@ fn get_snapshot(state: State<'_, AppState>) -> Snapshot {
 #[tauri::command]
 fn get_stats(state: State<'_, AppState>, since_ms: u64) -> Vec<stats::StatEvent> {
     stats::read_since(&state.home, since_ms)
+}
+
+#[tauri::command]
+fn get_active_days(state: State<'_, AppState>) -> BTreeMap<String, u64> {
+    stats::read_active_days(&state.home)
+}
+
+#[tauri::command]
+fn save_active_days(state: State<'_, AppState>, days: BTreeMap<String, u64>) -> Result<(), String> {
+    stats::write_active_days(&state.home, &days).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -497,6 +507,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
             get_stats,
+            get_active_days,
+            save_active_days,
             get_dialogue,
             get_scale,
             set_scale,

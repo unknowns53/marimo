@@ -1,7 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 
+import { syncActiveTotal } from "./activeDays";
 import { formatDuration, PROVIDER_NAME } from "./format";
 import { t } from "./i18n";
+import { marimoSvg } from "./marimoBall";
 import { LOOKBACK_MS, liveKeys, rangeStart, STATS_RANGES, summarize, type StatEvent, type StatsRange, type StatsSummary } from "./stats";
 import type { Snapshot } from "./types";
 
@@ -13,6 +15,7 @@ let range: StatsRange = "today";
 let shown = false;
 let timer: ReturnType<typeof setInterval> | undefined;
 let last: StatsSummary | null = null;
+let totalMs: number | null = null;
 
 /** 設定のウィンドウの統計の欄。開いている間は 1 分ごとに読み直す。 */
 export function bindStats(): void {
@@ -31,12 +34,34 @@ export function setStatsShown(next: boolean): void {
   timer = undefined;
   if (!shown) return;
   void load();
+  void loadTotal();
   timer = setInterval(() => void load(), REFRESH_MS);
 }
 
 /** 言語を切り替えたときに、読み直さずに描き直す。 */
 export function renderStatsAgain(): void {
   if (last) render(last);
+  if (totalMs !== null) renderTotal(totalMs);
+}
+
+async function loadTotal(): Promise<void> {
+  try {
+    const snapshot = await invoke<Snapshot>("get_snapshot").catch(() => null);
+    totalMs = await syncActiveTotal(liveKeys(snapshot));
+    renderTotal(totalMs);
+  } catch (e) {
+    console.error("stats total", e);
+  }
+}
+
+function renderTotal(ms: number): void {
+  $("stats-marimo").hidden = false;
+  $("stats-marimo-art").innerHTML = marimoSvg(ms / 3_600_000);
+  const hours = Math.floor(ms / 3_600_000);
+  const caption = $("stats-marimo-total");
+  const total = hours > 0 ? t(`${hours}時間`, `${hours}h`) : formatDuration(ms);
+  caption.textContent = t(`累計 ${total}`, `${total} total`);
+  caption.title = t(`記録を始めてからの動いていた時間 ${formatDuration(ms)}`, `Active time since recording began: ${formatDuration(ms)}`);
 }
 
 async function load(): Promise<void> {

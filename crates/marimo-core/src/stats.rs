@@ -2,6 +2,7 @@
 //! 終わったセッションは消すので、状態の移り変わりとツールの呼び出しを時刻付きで一行ずつ追記して残す。
 //! 日ごとの集計は地方時の日付で区切るので、ここでは区切らずにアプリの画面（stats.ts）に任せる。
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
@@ -11,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::paths::MarimoHome;
 use crate::state::{HookInput, Provider, SessionState, Status};
-use crate::store::{create_private_dir_all, private_file_options};
+use crate::store::{create_private_dir_all, private_file_options, write_json_atomic};
 use crate::time::utc_date;
 
 /// 統計の画面が遡るのは 30 日までなので、地方時との差を見込んで UTC の日付で少し長めに残す。
@@ -311,6 +312,20 @@ fn file_date(name: &str) -> Option<&str> {
 }
 
 /// since_ms 以降の記録を読む。UTC の日付のファイル単位で読むので、少し前の記録も混ざる。読めない行は飛ばす。
+/// 統計の欄の毬藻の累計に使う、地方時の日付（`YYYY-MM-DD`）ごとの動いていた時間のミリ秒。
+/// 記録は RETENTION_DAYS で消えるので、終わった日の合計をここへ残す。集計は stats.ts が行う。
+pub fn read_active_days(home: &MarimoHome) -> BTreeMap<String, u64> {
+    fs::read(home.active_days_file())
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+pub fn write_active_days(home: &MarimoHome, days: &BTreeMap<String, u64>) -> io::Result<()> {
+    create_private_dir_all(&home.stats_dir())?;
+    write_json_atomic(&home.active_days_file(), days)
+}
+
 pub fn read_since(home: &MarimoHome, since_ms: u64) -> Vec<StatEvent> {
     let Ok(entries) = fs::read_dir(home.stats_dir()) else {
         return Vec::new();

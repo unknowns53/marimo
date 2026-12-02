@@ -68,6 +68,11 @@ impl MarimoHome {
         self.root.join("logs")
     }
 
+    /// 地方時の日付ごとの動いていた時間。記録のファイルと違って消さない。
+    pub fn active_days_file(&self) -> PathBuf {
+        self.stats_dir().join("active-days.json")
+    }
+
     /// `date` は `YYYY-MM-DD` の形の UTC の日付。
     pub fn record_file(&self, date: &str) -> PathBuf {
         self.logs_dir().join(format!("record-{date}.jsonl"))

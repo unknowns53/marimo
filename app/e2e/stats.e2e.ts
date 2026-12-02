@@ -36,6 +36,8 @@ test("the statistics section shows today's numbers and switches to seven days", 
   await mockTauri(page, {
     get_language: { setting: "ja", lang: "ja" },
     get_stats: events(),
+    get_active_days: {},
+    save_active_days: null,
     get_snapshot: { aggregate: "idle", sessions: [], rate_limits: null },
     update_status: { current: "0.1.14", latest: null, newer: false, checked_at: null, error: null, release_url: null },
     get_usage_status: null,
@@ -50,6 +52,7 @@ test("the statistics section shows today's numbers and switches to seven days", 
   await expect(page.locator("#stats-days-group")).toBeHidden();
   await expect(page.locator("#stats-tools .name").first()).toHaveText("Read");
   await expect(page.locator("#stats-tools .row")).toHaveCount(14);
+  await expect(page.locator("#stats-marimo-total")).toHaveText("累計 2時間");
   await page.screenshot({ path: info.outputPath("stats-today.png"), fullPage: true });
 
   await page.getByText("7 日間").click();

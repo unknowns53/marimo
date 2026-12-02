@@ -612,3 +612,142 @@ dialog p {
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
+
+/* 累計の作業時間で育つ毬藻は期間の切り替えに左右されないので、期間の選択と並べて見出しの行に置く。
+   数字の欄の横に浮かせると、既定の幅のウィンドウで値が折り返す。 */
+.stats-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0 16px;
+}
+
+.stats-head .segmented {
+  white-space: nowrap;
+}
+
+.marimo {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  /* 狭いウィンドウで期間の選択の下へ折り返したときも、右端に寄せる。 */
+  margin: -4px 0 4px auto;
+  --jar-glass: rgba(214, 233, 236, 0.35);
+  --jar-edge: rgba(96, 128, 136, 0.6);
+  --jar-water-top: #d5ecef;
+  --jar-water-bottom: #9fcdd5;
+  --jar-murk: rgba(110, 180, 195, 0.1);
+}
+
+.marimo svg {
+  display: block;
+  width: 76px;
+  height: 99px;
+}
+
+.marimo figcaption {
+  color: var(--text-3);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.marimo .glass-body {
+  fill: var(--jar-glass);
+}
+
+.marimo .glass-edge {
+  fill: none;
+  stroke: var(--jar-edge);
+  stroke-width: 1.3;
+}
+
+.marimo .glass-inner {
+  fill: none;
+  stroke: var(--jar-edge);
+  stroke-width: 0.5;
+  opacity: 0.55;
+}
+
+.marimo .water-top {
+  stop-color: var(--jar-water-top);
+}
+
+.marimo .water-bottom {
+  stop-color: var(--jar-water-bottom);
+}
+
+/* 水越しに見える小石と毬藻を、水の色へ少し寄せる。 */
+.marimo .murk {
+  fill: var(--jar-murk);
+}
+
+.marimo .surface {
+  fill: var(--jar-water-top);
+  stroke: rgba(255, 255, 255, 0.75);
+  stroke-width: 0.6;
+}
+
+.marimo .glint {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0.6;
+}
+
+.marimo .glint.thin {
+  stroke-width: 0.8;
+  opacity: 0.45;
+}
+
+.marimo .bubble {
+  fill: rgba(255, 255, 255, 0.25);
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 0.35;
+}
+
+/* 毬藻から離れた泡が水面まで昇って消える。 */
+.marimo .rise {
+  opacity: 0;
+  animation: marimo-rise ease-in infinite;
+}
+
+@keyframes marimo-rise {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--sway), var(--rise));
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marimo .rise {
+    display: none;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .marimo {
+    --jar-glass: rgba(120, 150, 160, 0.16);
+    --jar-edge: rgba(190, 215, 222, 0.45);
+    --jar-water-top: #3d5a62;
+    --jar-water-bottom: #24393f;
+    --jar-murk: rgba(18, 38, 44, 0.42);
+  }
+
+  .marimo .glint {
+    opacity: 0.35;
+  }
+}
