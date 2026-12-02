@@ -42,8 +42,13 @@ pub enum StatKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         r: Option<String>,
     },
-    /// ツールを呼んだ。サブエージェントの呼び出しも数える。
-    Tool { name: String },
+    /// ツールを呼んだ。サブエージェントの呼び出しも数える。cmd はシェルのコマンドで最初に実行する
+    /// コマンドの名前で、COMMANDS に載っているものだけを残す。
+    Tool {
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cmd: Option<String>,
+    },
     /// サブエージェントが動き始めた。
     Agent,
     /// 会話を compaction した。
@@ -79,8 +84,14 @@ pub fn events(
             }
             "PreToolUse" => {
                 if let Some(name) = input.tool_name.as_deref().filter(|n| !n.is_empty()) {
+                    let cmd = matches!(name, "Bash" | "PowerShell")
+                        .then(|| input.tool_input.as_ref()?.get("command")?.as_str())
+                        .flatten()
+                        .and_then(|c| command_name(c, name == "PowerShell"))
+                        .map(str::to_owned);
                     out.push(event(StatKind::Tool {
                         name: name.to_owned(),
+                        cmd,
                     }));
                 }
             }
@@ -104,6 +115,139 @@ pub fn events(
             r: label(),
         }));
     }
+    out
+}
+
+/// 記録してよいコマンドの名前。引数やパスを残さないよう、ここに無い名前は記録しない。
+/// PowerShell の名前は大文字小文字を区別せずに照らし、ここに書いた綴りで記録する。
+#[rustfmt::skip]
+const COMMANDS: &[&str] = &[
+    "ag", "agy", "awk", "bash", "brew", "bun", "cargo", "cat", "chmod", "clang", "claude", "cmake",
+    "codex", "cp", "curl", "cut", "date", "defaults", "deno", "diff", "docker", "du", "echo", "fd",
+    "ffmpeg", "file", "find", "gcc", "gemini", "gh", "git", "go", "godot", "gradle", "grep", "gzip",
+    "head", "hermes", "java", "jq", "kill", "kubectl", "ln", "ls", "lsof", "make", "mv", "ninja",
+    "node", "npm", "npx", "open", "opencode", "osascript", "perl", "pgrep", "pip", "pip3", "pkill",
+    "pnpm", "powershell", "printf", "ps", "pwsh", "python", "python3", "rg", "rm", "rsync", "ruby",
+    "rustc", "rustup", "scp", "sed", "sh", "sleep", "sort", "sqlite3", "ssh", "stat", "swift",
+    "tail", "tar", "tee", "test", "touch", "tr", "tsc", "uniq", "unzip", "uv", "wc", "wget",
+    "which", "xargs", "xcodebuild", "xcrun", "yarn", "zip", "zsh", "Copy-Item", "Get-ChildItem",
+    "Get-Content", "Get-Process", "Invoke-WebRequest", "Move-Item", "New-Item", "Remove-Item",
+    "Select-String", "Set-Content", "Start-Process", "Stop-Process", "Test-Path", "Write-Output",
+];
+
+/// 後ろに続く語がコマンドになる語。
+const PREFIXES: &[&str] = &[
+    "!", "{", "command", "do", "elif", "else", "env", "exec", "if", "nice", "nohup", "sudo",
+    "then", "time", "until", "while",
+];
+
+/// 作業の下準備なので、次のコマンドを探す。
+const SETUP: &[&str] = &[
+    ".", ":", "cd", "declare", "export", "local", "mkdir", "popd", "pushd", "set", "shopt",
+    "source", "trap", "true", "ulimit", "umask", "unset",
+];
+
+/// シェルのコマンドで最初に実行するコマンドの名前を返す。`cd` や変数の代入のような下準備は飛ばし、
+/// 見つけたコマンドが COMMANDS に無ければ None にする。
+fn command_name(command: &str, powershell: bool) -> Option<&'static str> {
+    let mut at_command = true;
+    let mut in_for = false;
+    for token in tokens(command, powershell) {
+        let Token::Word(word) = token else {
+            at_command = true;
+            continue;
+        };
+        if in_for {
+            in_for = word != "do";
+            continue;
+        }
+        if !at_command {
+            continue;
+        }
+        if is_assignment(&word) {
+            continue;
+        }
+        let base = word.rsplit(['/', '\\']).next().unwrap_or(&word);
+        let base = base
+            .len()
+            .checked_sub(4)
+            .filter(|&n| base.is_char_boundary(n) && base[n..].eq_ignore_ascii_case(".exe"))
+            .map_or(base, |n| &base[..n]);
+        if base == "for" {
+            in_for = true;
+        } else if SETUP.contains(&base) {
+            at_command = false;
+        } else if !PREFIXES.contains(&base) {
+            return COMMANDS
+                .iter()
+                .find(|c| c.eq_ignore_ascii_case(base))
+                .copied();
+        }
+    }
+    None
+}
+
+fn is_assignment(word: &str) -> bool {
+    word.split_once('=').is_some_and(|(name, _)| {
+        name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
+}
+
+enum Token {
+    Word(String),
+    /// コマンドの区切り（`;`、`&`、`|`、改行、括弧、バッククォート）。
+    Break,
+}
+
+/// 引用符を外して語に分ける。ヒアドキュメントの本文も語として読むが、最初のコマンドは本文より前にある。
+/// PowerShell ではバックスラッシュがパスの区切りで、エスケープはバッククォートになる。
+fn tokens(command: &str, powershell: bool) -> Vec<Token> {
+    let escape = if powershell { '`' } else { '\\' };
+    let mut out = Vec::new();
+    let mut word = String::new();
+    let mut started = false;
+    let mut chars = command.chars();
+    let flush = |out: &mut Vec<Token>, word: &mut String, started: &mut bool| {
+        if *started {
+            out.push(Token::Word(std::mem::take(word)));
+            *started = false;
+        }
+    };
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' => {
+                started = true;
+                word.extend(chars.by_ref().take_while(|&c| c != '\''));
+            }
+            '"' => {
+                started = true;
+                while let Some(c) = chars.next() {
+                    match c {
+                        '"' => break,
+                        c if c == escape => word.extend(chars.next()),
+                        c => word.push(c),
+                    }
+                }
+            }
+            c if c == escape => {
+                started = true;
+                word.extend(chars.next().filter(|&c| c != '\n'));
+            }
+            // 2>&1 のようなリダイレクトの & は区切りにしない。
+            '&' if word.ends_with(['>', '<']) => word.push(c),
+            ';' | '&' | '|' | '\n' | '(' | ')' | '`' => {
+                flush(&mut out, &mut word, &mut started);
+                out.push(Token::Break);
+            }
+            c if c.is_whitespace() => flush(&mut out, &mut word, &mut started),
+            c => {
+                started = true;
+                word.push(c);
+            }
+        }
+    }
+    flush(&mut out, &mut word, &mut started);
     out
 }
 
@@ -233,6 +377,7 @@ mod tests {
         );
         let tool = HookInput {
             tool_name: Some("Bash".to_owned()),
+            tool_input: Some(serde_json::json!({ "command": "git status" })),
             ..input("PreToolUse")
         };
         let compact = HookInput {
@@ -284,6 +429,7 @@ mod tests {
                 Some(&tool),
                 vec![StatKind::Tool {
                     name: "Bash".to_owned(),
+                    cmd: Some("git".to_owned()),
                 }],
             ),
             (
@@ -321,6 +467,30 @@ mod tests {
         ];
         for (name, before, after, input, want) in cases {
             assert_eq!(kinds(events(before, after, input, 1)), want, "{name}");
+        }
+    }
+
+    #[test]
+    fn command_name_skips_setup_and_keeps_only_listed_names() {
+        let cases = [
+            ("git status", false, Some("git")),
+            ("cd /w/a && cargo test 2>&1 | tail", false, Some("cargo")),
+            (
+                "S=/tmp/x; mkdir -p $S/a; (bash tools/run.sh > $S/log)",
+                false,
+                Some("bash"),
+            ),
+            (r#"F="/a/b c.md"; sed -n '1,5p' "$F""#, false, Some("sed")),
+            ("n=$(grep -c x f); echo $n", false, Some("grep")),
+            ("for f in *.rs; do wc -l $f; done", false, Some("wc")),
+            ("./tools/secret.sh --token x", false, None),
+            ("/usr/bin/env python3 -I x.py", false, Some("python3")),
+            ("cd /w", false, None),
+            (r"C:\Git\cmd\git.EXE log", true, Some("git")),
+            ("get-childitem -Recurse", true, Some("Get-ChildItem")),
+        ];
+        for (command, powershell, want) in cases {
+            assert_eq!(command_name(command, powershell), want, "{command}");
         }
     }
 

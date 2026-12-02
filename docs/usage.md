@@ -126,15 +126,15 @@ marimo checks GitHub for a newer stable version 3 seconds after starting and onc
 
 | Item | How it is counted |
 | --- | --- |
-| Sessions | Sessions that received a prompt or were working during the period |
+| Sessions | Sessions that received a prompt, were working, or were waiting during the period |
 | Turns | Prompts you sent. Instructions to subagents are not counted |
-| Active time | Time during which any session was working or waiting. Overlapping sessions are counted once |
-| Sum over sessions | The sum of each session's working and waiting time. Overlapping sessions are added together |
-| Longest turn | The longest time from becoming working until done, error, or idle. A turn that started before the period is compared by its whole length |
+| Active time | Time during which any session was working. Waiting time is not included, and overlapping sessions are counted once |
+| Sum over sessions | The sum of each session's working time. Overlapping sessions are added together |
+| Longest turn | The most working time in one turn, from becoming working until done, error, or idle. Waits within the turn are excluded, and a turn that started before the period is compared by its whole length |
 | Waiting for you | How many times a session started waiting for approval, and the total time spent waiting |
 | Errors, Subagents, Compactions | How many times a session hit an error, a subagent started, and a conversation was compacted |
 
-Below these, bar charts show active time by hour and by day (7 and 30 days only), the number of calls for each tool name (the top 10), and working time by agent and by repository. Hover over a bar by hour or by day to see its value. Tool names are used as each tool sends them, so tools that do the same job, such as Codex's `exec_command` and Claude Code's `Bash`, appear on separate rows. A turn that continued from the previous day counts only the part inside the period toward time.
+Below these, bar charts show active time by hour and by day (7 and 30 days only), the number of calls for each tool name, and working time by agent and by repository, listing every entry, most first. Tools and repositories scroll inside their box when there are many. Hover over a bar by hour or by day to see its value. Shell commands are counted by the name of the first command they run, such as **Bash: git**. Setup such as `cd` and variable assignments is skipped to find the next command. Commands not in a fixed list, and records from before this split was added, appear as **Bash** alone. A turn that continued from the previous day counts only the part inside the period toward time.
 
 ### Background opacity
 
