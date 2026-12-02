@@ -30,6 +30,50 @@ export function rangeStart(range: StatsRange, now: number): number {
  */
 export const LOOKBACK_MS = DAY_MS;
 
+/** 記録が残っている最も古い日。ファイルは UTC の日付で RETENTION_DAYS（32 日）残るので、地方時との差を見込む。 */
+const KEPT_DAYS = 31;
+
+const dateKey = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+const dayStart = (ms: number, offset = 0) => {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset).getTime();
+};
+
+/** 累計のために集計し直す範囲の始まり。保存した最後の日の翌日からで、記録が残っていない日は遡らない。 */
+export function totalFrom(saved: Readonly<Record<string, number>>, now: number): number {
+  const oldest = dayStart(now, -(KEPT_DAYS - 1));
+  const last = Object.keys(saved).sort().at(-1);
+  if (!last) return oldest;
+  const [y, m, d] = last.split("-").map(Number);
+  return Math.max(oldest, new Date(y, m - 1, d + 1).getTime());
+}
+
+/**
+ * 保存した日ごとの合計と、totalFrom から集計し直した日ごとの値を足して累計にする。
+ * 一昨日より前の日は、日をまたいだターンの終わりの記録も届いているものとして確定させ、fresh に返す。
+ */
+export function activeTotal(
+  saved: Readonly<Record<string, number>>,
+  days: readonly { start: number; ms: number }[],
+  now: number,
+): { totalMs: number; fresh: Record<string, number> } {
+  const settled = dayStart(now, -1);
+  const fresh: Record<string, number> = {};
+  let recent = 0;
+  for (const { start, ms } of days) {
+    const key = dateKey(start);
+    if (key in saved) continue;
+    if (start < settled) fresh[key] = ms;
+    else recent += ms;
+  }
+  const totalMs = [...Object.values(saved), ...Object.values(fresh)].reduce((a, b) => a + b, recent);
+  return { totalMs, fresh };
+}
+
 export interface StatsSummary {
   /** 範囲の中でプロンプトを受けたか、作業中か確認待ちだったセッションの数。 */
   sessions: number;
