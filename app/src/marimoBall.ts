@@ -1,15 +1,17 @@
 /**
  * 統計の欄に置く、コルクで栓をしたガラス瓶の中の毬藻。累計の作業時間で大きくなる。
- * 半径は時間の対数で伸ばし、千時間ほどで水面の下いっぱいになる。
+ * 体積が時間に比例するよう半径を時間の立方根で伸ばし、FULL_HOURS で水面の下いっぱいになる。
+ * 対数で伸ばすと、毎日 10 時間ほど動かす人では数か月で育ちきってしまう。
  * 座標は viewBox の 100 × 130 で、表示の大きさは settings.css が決める。
  */
 const MIN_R = 6;
 const MAX_R = 30;
+const FULL_HOURS = 10_000;
 const WATER_Y = 50;
 const FLOOR_Y = 115;
 
 export function marimoRadius(hours: number): number {
-  return Math.min(MAX_R, MIN_R + 3.6 * Math.log2(1 + Math.max(0, hours) / 10));
+  return MIN_R + (MAX_R - MIN_R) * Math.cbrt(Math.min(1, Math.max(0, hours) / FULL_HOURS));
 }
 
 /** 小石や毛の並びを描くたびに変えないよう、種を固定した乱数で決める。 */
