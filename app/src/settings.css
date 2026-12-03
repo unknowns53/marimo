@@ -568,12 +568,16 @@ dialog p {
 }
 
 /* 横の棒。名前、棒、値の三列に揃える。値の列を固定の幅にして、値の桁が増えても棒の長さの基準と
-   ほかの欄との揃いを変えない。 */
+   ほかの欄との揃いを変えない。macOS のスクロールバーは場所を取らずに内容の上へ重なるので、右の余白で
+   値から離す。スクロールしない欄にも同じ余白とスクロールバーの場所を取らせ、値の右端を揃える。 */
 .bars {
   display: grid;
   grid-template-columns: minmax(0, 150px) 1fr 88px;
   gap: 5px 10px;
   align-items: center;
+  padding-right: 12px;
+  overflow-y: hidden;
+  scrollbar-gutter: stable;
 }
 
 .bars .row {
@@ -584,7 +588,6 @@ dialog p {
 .bars.scroll {
   max-height: 240px;
   overflow-y: auto;
-  scrollbar-gutter: stable;
 }
 
 .bars .name {

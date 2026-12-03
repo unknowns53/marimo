@@ -592,9 +592,11 @@ body {
   visibility: hidden;
 }
 
-/* 上限が分からずトークン数だけのときは、バーと見分けがつくよう枠線で囲んだ数値にする。 */
+/* 上限が分からずトークン数だけのときは、バーと見分けがつくよう枠線で囲んだ数値にする。上下の枠線の分を
+   負のマージンで打ち消し、% を出す行と行の高さを揃える。 */
 .ctx-tokens {
   justify-self: end;
+  margin: -1px 0;
   padding: 0 calc(4 * var(--u));
   border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: calc(3 * var(--u));
