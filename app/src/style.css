@@ -575,6 +575,23 @@ body {
   background: var(--waiting);
 }
 
+.limit-stack .ctx-bar {
+  position: relative;
+}
+
+.limit-proj {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #a5b4fc;
+  opacity: 0.35;
+}
+
+.limit-proj.over {
+  background: var(--waiting);
+  opacity: 0.55;
+}
+
 /* 桁数でバーが動かないよう、いちばん広い 100% の幅を見えない行で確保して右に寄せる。 */
 .ctx-label {
   display: inline-flex;

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { setLang } from "./i18n";
-import { limitLine, limitTooltip, RATE_STALE_MS, windowLabel } from "./limits";
+import { limitLine, limitTooltip, projectWindow, RATE_STALE_MS, windowLabel } from "./limits";
 import type { CodexRateLimits, RateLimits } from "./types";
 
 afterEach(() => setLang("ja"));
@@ -38,6 +38,24 @@ describe("windowLabel", () => {
   });
 });
 
+describe("projectWindow", () => {
+  it("scales the usage so far to the whole window, and leaves early or unknown windows out", () => {
+    const hour = 3600;
+    const at = NOW / 1000;
+    const cases: [string, number, number | null, number | null, ReturnType<typeof projectWindow>][] = [
+      ["4h into 5h", 40, at + hour, 300, { label: "5h", percent: 50, fullAt: null }],
+      ["1h into 5h reaches 100% at 2.5h", 40, at + 4 * hour, 300, { label: "5h", percent: 200, fullAt: at + 1.5 * hour }],
+      ["already at 100%", 100, at + hour, 300, { label: "5h", percent: 125, fullAt: null }],
+      ["under a tenth of the window", 40, at + 4.75 * hour, 300, null],
+      ["unknown length", 40, at + hour, null, null],
+      ["unknown reset", 40, null, 300, null],
+    ];
+    for (const [name, used, resetsAt, minutes, expected] of cases) {
+      expect(projectWindow("5h", used, resetsAt, minutes, NOW), name).toEqual(expected);
+    }
+  });
+});
+
 describe("limitLine", () => {
   it("keeps the Claude-only line unmarked when there is no Codex data", () => {
     expect(limitLine({ claude: claude(NOW - 5), codex: null, antigravity: null }, NOW)).toEqual({
@@ -52,6 +70,7 @@ describe("limitLine", () => {
             { label: "5h", at: future },
             { label: "7d", at: future },
           ],
+          projections: [expect.objectContaining({ label: "5h" }), expect.objectContaining({ label: "7d" })],
         },
       ],
       marked: false,
@@ -115,14 +134,20 @@ describe("limitLine", () => {
         { label: "5h", at: sameDay },
         { label: "7d", at: nextDay },
       ],
+      projections: [
+        { label: "5h", percent: 40, fullAt: null },
+        { label: "7d", percent: 130, fullAt: Math.floor(new Date(2026, 10, 23, 18, 0).getTime() / 1000) },
+      ],
     };
     expect(limitTooltip(group, "Claude Code", now)).toBe(
-      "Claude Code  5h 12% · 7d 30%\n5h リセット 19:00 · 7d リセット 11/24 09:30\n14:05 更新",
+      "Claude Code  5h 12% · 7d 30%\n見込み 5h 40% · 7d 130%（7d 11/23 18:00 ごろ上限）\n5h リセット 19:00 · 7d リセット 11/24 09:30\n14:05 更新",
     );
-    expect(limitTooltip({ ...group, resets: [] }, "Claude Code", now)).toBe("Claude Code  5h 12% · 7d 30%\n14:05 更新");
+    expect(limitTooltip({ ...group, resets: [], projections: [null, null] }, "Claude Code", now)).toBe(
+      "Claude Code  5h 12% · 7d 30%\n14:05 更新",
+    );
     setLang("en");
     expect(limitTooltip(group, "Claude Code", now)).toBe(
-      "Claude Code  5h 12% · 7d 30%\n5h resets 19:00 · 7d resets Nov 24, 09:30\nUpdated 14:05",
+      "Claude Code  5h 12% · 7d 30%\nProjected 5h 40% · 7d 130% (7d limit ~Nov 23, 18:00)\n5h resets 19:00 · 7d resets Nov 24, 09:30\nUpdated 14:05",
     );
   });
 });
