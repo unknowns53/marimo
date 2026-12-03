@@ -92,7 +92,7 @@ export function renderPanel(
   todayOpen: boolean,
   characterShown: boolean,
 ): void {
-  const line = limitLine(rateLimits, now);
+  const line = limitLine(rateLimits, now, view.projection);
   if (line) renderLimits(limits, line, icons, now, view.numbers);
   // パネルを隠す間も、立ち絵を出していれば立ち絵を押して戻せるので、パネルごと隠す。立ち絵も隠しているときは、
   // 何も残らないと掴んで動かせず、どこにあるかも分からなくなるので、利用制限の欄だけを残す。利用制限の欄も

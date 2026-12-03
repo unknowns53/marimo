@@ -268,6 +268,7 @@ The fields of `display.json` are as follows. When a value is missing or invalid,
 | `tint_strength` | The multiplier for the strength of the status colors on session rows (a number from 0.4 to 2.0) | 1.0. Numbers outside the range are moved to the nearest end |
 | `show_numbers` | Whether to also show the context usage and usage limit percentages next to the bars | `false` |
 | `hide_keeps_limits` | Whether to keep the usage limits row while the panel is hidden, whether or not the character is shown | `false` |
+| `show_projection` | Whether to show the projected usage at reset on the usage limit bars and in their tooltips | `true` |
 | `bubble_waiting`, `bubble_done`, `bubble_error` | Which states show speech bubbles (booleans) | `true` |
 | `bubble_seconds` | Seconds until a speech bubble closes on its own (an integer from 0 to 3600). 0 keeps it until clicked | 0. Numbers above the limit are moved to the limit |
 | `usage_refresh_minutes` | The interval for refreshing usage limits (in minutes, an integer from 0 to 1440). 0 means never | 0. Numbers above the limit are moved to the limit |
