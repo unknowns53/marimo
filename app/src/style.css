@@ -575,6 +575,24 @@ body {
   background: var(--waiting);
 }
 
+.limit-stack .ctx-bar {
+  position: relative;
+}
+
+/* 線の右端を見込みの位置に合わせ、100% のときもバーの中に収める。 */
+.limit-proj {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: calc(1.5 * var(--u));
+  transform: translateX(-100%);
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.limit-proj.over {
+  background: var(--waiting);
+}
+
 /* 桁数でバーが動かないよう、いちばん広い 100% の幅を見えない行で確保して右に寄せる。 */
 .ctx-label {
   display: inline-flex;
