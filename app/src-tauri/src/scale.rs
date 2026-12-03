@@ -185,6 +185,13 @@ pub struct PanelDisplay {
     /// パネルを隠すときも、立ち絵の有無によらず利用制限の欄を残す。
     #[serde(default)]
     pub hide_keeps_limits: bool,
+    /// 利用制限のバーとツールチップに、リセット時の使用率の見込みを出す。
+    #[serde(default = "default_show_projection")]
+    pub show_projection: bool,
+}
+
+fn default_show_projection() -> bool {
+    true
 }
 
 fn default_opacity() -> f64 {
@@ -226,6 +233,7 @@ impl Default for PanelDisplay {
             tint_strength: DEFAULT_TINT,
             show_numbers: false,
             hide_keeps_limits: false,
+            show_projection: true,
         }
     }
 }
@@ -304,6 +312,8 @@ struct Display {
     show_numbers: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     hide_keeps_limits: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    show_projection: Option<serde_json::Value>,
     // 吹き出しの設定も、手で書き損じた値がほかの設定まで巻き込まないよう、型を決めずに受けてから解釈する。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bubble_waiting: Option<serde_json::Value>,
@@ -429,6 +439,10 @@ pub fn load_panel_display(home: &MarimoHome) -> Option<PanelDisplay> {
         .hide_keeps_limits
         .as_ref()
         .and_then(serde_json::Value::as_bool);
+    let projection = d
+        .show_projection
+        .as_ref()
+        .and_then(serde_json::Value::as_bool);
     let legacy = d.panel_mode.as_deref().and_then(legacy_panel_mode);
     if d.show_character.is_none()
         && style.is_none()
@@ -438,6 +452,7 @@ pub fn load_panel_display(home: &MarimoHome) -> Option<PanelDisplay> {
         && tint.is_none()
         && numbers.is_none()
         && keeps_limits.is_none()
+        && projection.is_none()
         && legacy.is_none()
     {
         return None;
@@ -452,6 +467,7 @@ pub fn load_panel_display(home: &MarimoHome) -> Option<PanelDisplay> {
         tint_strength: tint.map_or(DEFAULT_TINT, clamp_tint),
         show_numbers: numbers.unwrap_or(false),
         hide_keeps_limits: keeps_limits.unwrap_or(false),
+        show_projection: projection.unwrap_or(true),
     })
 }
 
@@ -465,6 +481,7 @@ pub fn save_panel_display(home: &MarimoHome, display: PanelDisplay) -> io::Resul
         d.tint_strength = Some(clamp_tint(display.tint_strength).into());
         d.show_numbers = Some(display.show_numbers.into());
         d.hide_keeps_limits = Some(display.hide_keeps_limits.into());
+        d.show_projection = Some(display.show_projection.into());
         d.panel_mode = None;
     })
 }
@@ -863,7 +880,7 @@ mod tests {
             serde_json::from_slice(&fs::read(home.display_file()).unwrap()).unwrap();
         assert_eq!(
             saved,
-            serde_json::json!({"scale": 1.3, "show_character": true, "panel_style": "detail", "row_order": "status", "panel_opacity": 0.8, "panel_scale": 1.0, "tint_strength": 1.0, "show_numbers": false, "hide_keeps_limits": false, "future_key": [1]})
+            serde_json::json!({"scale": 1.3, "show_character": true, "panel_style": "detail", "row_order": "status", "panel_opacity": 0.8, "panel_scale": 1.0, "tint_strength": 1.0, "show_numbers": false, "hide_keeps_limits": false, "show_projection": true, "future_key": [1]})
         );
     }
 

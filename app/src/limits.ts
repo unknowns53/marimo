@@ -105,7 +105,12 @@ function fixedWindows(rl: RateLimits): LimitWindow[] {
   return windows.flatMap(([label, minutes, w]) => (w ? [{ label, minutes, ...w }] : []));
 }
 
-export function limitLine({ claude: rl, codex, antigravity }: LimitSources, now: number): LimitLine | null {
+/** projection が偽のときは、どのウィンドウの見込みも null にして、バーにもツールチップにも出さない。 */
+export function limitLine(
+  { claude: rl, codex, antigravity }: LimitSources,
+  now: number,
+  projection = true,
+): LimitLine | null {
   const groups: LimitGroup[] = [];
   const add = (provider: LimitTool, windows: LimitWindow[], updatedAt: number) => {
     const shown = windows.filter((w) => live(w.resets_at, now));
@@ -117,7 +122,9 @@ export function limitLine({ claude: rl, codex, antigravity }: LimitSources, now:
       updatedAt,
       stale: now - updatedAt > RATE_STALE_MS,
       resets: shown.flatMap((w) => (w.resets_at != null ? [{ label: w.label, at: w.resets_at }] : [])),
-      projections: shown.map((w) => projectWindow(w.label, w.used_percentage, w.resets_at, w.minutes, updatedAt)),
+      projections: shown.map((w) =>
+        projection ? projectWindow(w.label, w.used_percentage, w.resets_at, w.minutes, updatedAt) : null,
+      ),
     });
   };
   if (rl) add("claude", fixedWindows(rl), rl.updated_at);

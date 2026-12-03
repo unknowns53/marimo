@@ -73,6 +73,7 @@ describe("formValues", () => {
       panel_collapsed: true,
       hide_keeps_limits: false,
       show_numbers: false,
+      show_projection: true,
       row_order: "status",
       panel_opacity: "35",
       panel_scale: "1.15",

@@ -115,6 +115,8 @@ export interface PanelDisplay {
   show_numbers: boolean;
   /** パネルを隠すときも、立ち絵の有無によらず利用制限の欄を残す。 */
   hide_keeps_limits: boolean;
+  /** 利用制限のバーとツールチップに、リセット時の使用率の見込みを出す。 */
+  show_projection: boolean;
 }
 
 export const DEFAULT_PANEL_DISPLAY: PanelDisplay = {
@@ -126,12 +128,14 @@ export const DEFAULT_PANEL_DISPLAY: PanelDisplay = {
   tint_strength: DEFAULT_TINT,
   show_numbers: false,
   hide_keeps_limits: false,
+  show_projection: true,
 };
 
 export interface PanelView {
   collapsed: boolean;
   keepLimits: boolean;
   numbers: boolean;
+  projection: boolean;
   order: RowOrder;
   plan: PanelPlan;
 }
@@ -139,7 +143,10 @@ export interface PanelView {
 export function panelView(
   snapshot: Snapshot | null,
   ack: Acknowledged,
-  display: Pick<PanelDisplay, "panel_style" | "row_order" | "show_numbers" | "hide_keeps_limits"> = DEFAULT_PANEL_DISPLAY,
+  display: Pick<
+    PanelDisplay,
+    "panel_style" | "row_order" | "show_numbers" | "hide_keeps_limits" | "show_projection"
+  > = DEFAULT_PANEL_DISPLAY,
   now: number = Date.now(),
   keep: ReadonlySet<string> = new Set(),
 ): PanelView {
@@ -148,6 +155,7 @@ export function panelView(
     collapsed: display.panel_style === "collapsed",
     keepLimits: display.hide_keeps_limits,
     numbers: display.show_numbers,
+    projection: display.show_projection,
     order,
     plan: planPanel(snapshot, ack, order, now, keep),
   };
