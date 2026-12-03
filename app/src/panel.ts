@@ -327,8 +327,8 @@ function contextParts(ctx: ContextUsage): string[] {
 }
 
 // 各ツールの値は、ウィンドウごとの細いバーを上から 5h、7d の順に積む。80% を超えたバーはコンテキスト使用率と
-// 同じく色を変え、文字を読まなくても残りの少なさに気づけるようにする。リセット時の見込みは今の使用率の先に薄く伸ばし、
-// 100% に届く見込みのときは警告の色にする。数字、5h や 7d の見出し、リセットと
+// 同じく色を変え、文字を読まなくても残りの少なさに気づけるようにする。リセット時の見込みはバーの中の縦線で示し、
+// 100% に届く見込みのときは右端の線を警告の色にする。数字、5h や 7d の見出し、リセットと
 // 更新の時刻は、各グループのツールチップに任せる。numbers を選んだときは、各バーの数字をバーと同じ順に縦に積んで
 // 横に添える。横に並べると、三つのツールの値がパネルの幅に収まらず折り返す。
 // 古さはグループごとに示す。全部のグループが古いときは、以前のバージョンと同じく行全体を薄くする。
@@ -347,13 +347,11 @@ function renderLimits(container: HTMLElement, line: LimitLine, icons: AppIcons, 
       const fill = el("i", pct >= 80 ? "high" : "");
       fill.style.width = `${pct}%`;
       bar.append(fill);
-      // リセットまで今の速さで使い続けたときの使用率を、今の使用率の先へ薄い帯で伸ばす。
       const projected = g.projections[i]?.percent;
-      if (projected != null && projected > pct) {
-        const ahead = el("b", projected >= 100 ? "limit-proj over" : "limit-proj");
-        ahead.style.left = `${pct}%`;
-        ahead.style.width = `${Math.min(100, projected) - pct}%`;
-        bar.append(ahead);
+      if (projected != null) {
+        const mark = el("b", projected >= 100 ? "limit-proj over" : "limit-proj");
+        mark.style.left = `${Math.min(100, projected)}%`;
+        bar.append(mark);
       }
       stack.append(bar);
     });
