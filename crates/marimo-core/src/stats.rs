@@ -79,7 +79,9 @@ pub fn events(
     if let Some(input) = input {
         let main = input.subagent().is_none();
         match input.hook_event_name.as_str() {
-            "UserPromptSubmit" if main => out.push(event(StatKind::Prompt { r: label() })),
+            "UserPromptSubmit" if main && input.from_user() => {
+                out.push(event(StatKind::Prompt { r: label() }));
+            }
             "SessionStart" if main && input.source.as_deref() == Some("compact") => {
                 out.push(event(StatKind::Compact));
             }
@@ -404,6 +406,10 @@ mod tests {
             ..input("UserPromptSubmit")
         };
         let prompt = input("UserPromptSubmit");
+        let notification = HookInput {
+            prompt: Some("<task-notification>\n<task-id>b1</task-id>".to_owned()),
+            ..input("UserPromptSubmit")
+        };
         let start = input("SessionStart");
         let idle = session(Status::Idle);
         let working = session(Status::Working);
@@ -429,6 +435,17 @@ mod tests {
                         r: r(),
                     },
                 ],
+            ),
+            (
+                "a task notification starts work without counting a prompt",
+                Some(&idle),
+                Some(&working),
+                Some(&notification),
+                vec![StatKind::Status {
+                    from: Status::Idle,
+                    to: Status::Working,
+                    r: r(),
+                }],
             ),
             (
                 "new row counts from idle",

@@ -484,9 +484,30 @@ pub struct HookInput {
     /// ターンの ID。Claude Code と Codex の入力には無く、Hermes の入力を読み替えたときだけ入る。
     #[serde(default)]
     pub turn_id: Option<String>,
+    /// UserPromptSubmit で送られたプロンプトの本文。
+    #[serde(default)]
+    pub prompt: Option<String>,
 }
 
+/// Claude Code が利用者の入力の代わりに会話へ届けるメッセージの書き出し。バックグラウンドの作業の完了通知と、
+/// サブエージェントや別のセッションからのメッセージも UserPromptSubmit を発火させる。hooks のドキュメントには
+/// 書かれておらず、会話の記録（transcript）に残った本文から取った。
+const AUTOMATED_PROMPTS: [&str; 6] = [
+    "<task-notification>",
+    "Another Claude session sent a message",
+    "<agent-message",
+    "<cross-session-message",
+    "<side-sessions-event>",
+    "<ci-monitor-event>",
+];
+
 impl HookInput {
+    /// UserPromptSubmit が利用者の入力で発火したかを返す。本文の無い入力（Claude Code 以外のツール）は利用者の入力とみなす。
+    pub fn from_user(&self) -> bool {
+        let text = self.prompt.as_deref().unwrap_or_default().trim_start();
+        !AUTOMATED_PROMPTS.iter().any(|p| text.starts_with(p))
+    }
+
     /// サブエージェントの中で発火したフックなら、その agent_id を返す。hooks のドキュメントの
     /// Common input fields によると、agent_id はサブエージェントの中で発火したときだけ入る。
     /// agent_type は `--agent` で起動した親の会話にも入るので、見分けには使わない。

@@ -128,7 +128,7 @@ marimo checks GitHub for a newer stable version 3 seconds after starting and onc
 | Item | How it is counted |
 | --- | --- |
 | Sessions | Sessions that received a prompt, were working, or were waiting during the period |
-| Turns | Prompts you sent. Instructions to subagents are not counted |
+| Turns | Prompts you sent. Instructions to subagents, and turns started by a background task notification or by a message from a subagent or another session, are not counted |
 | Active time | Time during which any session was working. Waiting time is not included, and overlapping sessions are counted once |
 | Sum over sessions | The sum of each session's working time. Overlapping sessions are added together |
 | Longest turn | The most working time in one turn, from becoming working until done, error, or idle. Waits within the turn are excluded, and a turn that started before the period is compared by its whole length |
