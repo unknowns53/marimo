@@ -26,6 +26,9 @@ pub struct TranscriptTail {
     pub usage: Option<TranscriptUsage>,
     /// 読んだ範囲で最後の custom-title の行のタイトル。範囲を広げてまでは探さない。
     pub title: Option<String>,
+    /// 読んだ範囲に `projectsSession: true` の行があったか。デスクトップアプリのプロジェクトのスレッドを
+    /// 利用者の Mac で動かすと、attachment と user の行に付く。範囲を広げてまでは探さない。
+    pub projects_session: bool,
 }
 
 #[derive(Deserialize)]
@@ -215,7 +218,28 @@ fn scan(buf: &[u8], starts_at_file_head: bool) -> TranscriptTail {
         .rev()
         .filter(|l| contains(l, b"\"custom-title\""))
         .find_map(|l| parse_title(l));
-    TranscriptTail { usage, title }
+    let projects_session = lines
+        .iter()
+        .rev()
+        .filter(|l| contains(l, b"\"projectsSession\""))
+        .any(|l| is_projects_session(l));
+    TranscriptTail {
+        usage,
+        title,
+        projects_session,
+    }
+}
+
+// projectsSession は Claude Code のドキュメントに載っていない項目で、実機の会話ログから取った。デスクトップアプリの
+// Code タブのプロジェクトのスレッドを利用者のコンピュータで動かしたときだけ、行の最上位に true で入る。
+// 通常のデスクトップアプリの会話とは環境変数も entrypoint も同じなので、これでしか見分けられない。
+fn is_projects_session(bytes: &[u8]) -> bool {
+    #[derive(Deserialize)]
+    struct ProjectsLine {
+        #[serde(rename = "projectsSession", default)]
+        projects_session: bool,
+    }
+    serde_json::from_slice::<ProjectsLine>(bytes).is_ok_and(|l| l.projects_session)
 }
 
 // custom-title の行は Claude Code のドキュメントに載っていない形式で、デスクトップアプリの会話ログに
@@ -430,5 +454,25 @@ mod tests {
             (got.usage, got.title.as_deref()),
             (None, Some("タイトルだけ"))
         );
+    }
+
+    #[test]
+    fn finds_a_projects_session_line() {
+        let marked = json!({"type": "user", "projectsSession": true, "message": {"content": "hi"}})
+            .to_string();
+        let off = json!({"type": "user", "projectsSession": false}).to_string();
+        let quoted =
+            json!({"type": "user", "message": {"content": "\"projectsSession\":true"}}).to_string();
+        let cases = [
+            (vec![assistant(usage(1, 2, 3), false), marked.clone()], true),
+            (vec![marked, assistant(usage(1, 2, 3), false)], true),
+            (vec![off, assistant(usage(1, 2, 3), false)], false),
+            (vec![quoted], false),
+            (vec![assistant(usage(1, 2, 3), false)], false),
+        ];
+        for (lines, want) in cases {
+            let got = read_tail(write(&lines, "").path()).unwrap();
+            assert_eq!(got.projects_session, want, "{lines:?}");
+        }
     }
 }

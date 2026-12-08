@@ -227,18 +227,31 @@ function renderRow(
 // 未読の完了とエラーの行では、マウスを載せると既読にするボタンがコンテキスト使用率の上に重なり、バーのツールチップを
 // 読めなくなる。そこで行のツールチップにもコンテキストを入れる。
 function rowTooltip(s: SessionState, provider: Provider, summary: string): string {
-  const place = [PROVIDER_NAME[provider], s.title, s.cwd ?? s.session_id].filter(Boolean).join("\n");
+  const tool = isProjectThread(s)
+    ? t(`${PROVIDER_NAME[provider]}（プロジェクトのスレッド）`, `${PROVIDER_NAME[provider]} (project thread)`)
+    : PROVIDER_NAME[provider];
+  const place = [tool, s.title, s.cwd ?? s.session_id].filter(Boolean).join("\n");
   const context = s.context ? contextParts(s.context).join(" · ") : "";
   return [place, context, summary, s.activity?.detail ?? ""].filter(Boolean).join("\n\n");
 }
 
-// 動いているサブエージェントの数は、要約の頭に小さく出す。要約は右から省略されるので、数は隠れない。
+// デスクトップアプリのプロジェクトのスレッドを、このコンピュータで動かしている会話か。
+function isProjectThread(s: SessionState): boolean {
+  return (s.provider ?? "claude") === "claude" && s.origin?.projects_session === true;
+}
+
+// プロジェクトのスレッドの印と、動いているサブエージェントの数は、要約の頭に小さく出す。要約は右から省略されるので、数は隠れない。
 // Hermes Agent のサブエージェントは別の行になるので、ここには数えない。
 function renderSummary(s: SessionState, summary: string): HTMLElement {
   const line = el("div", "row-summary");
+  if (isProjectThread(s)) {
+    const badge = el("span", "row-badge row-project", "PJ");
+    badge.dataset.tip = t("Claude のプロジェクトのスレッド", "Claude project thread");
+    line.append(badge);
+  }
   const agents = Object.keys(s.agents ?? {}).length;
   if (agents > 0) {
-    const badge = el("span", "row-agents", t(`サブ ${agents}`, `Sub ${agents}`));
+    const badge = el("span", "row-badge row-agents", t(`サブ ${agents}`, `Sub ${agents}`));
     badge.dataset.tip = t(`サブエージェント ${agents} 件が動いています`, `${plural(agents, "subagent", "subagents")} running`);
     line.append(badge);
   }

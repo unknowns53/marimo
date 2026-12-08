@@ -127,6 +127,17 @@ fn post_tool_use_reads_context_tokens_from_transcript() {
     assert_eq!(s["context"]["source"], "transcript");
     assert!(s["context"]["used_percentage"].is_null());
     assert_eq!(s["origin"]["entrypoint"], "cli");
+    assert!(s["origin"]["projects_session"].is_null());
+
+    // デスクトップアプリのプロジェクトのスレッドは、会話ログの projectsSession の行で見分ける。
+    let marked = json!({"type": "user", "projectsSession": true, "message": {"content": "hi"}});
+    std::fs::write(&transcript, format!("{line}\n{marked}\n")).unwrap();
+    let out = run(&home, &["hook"], event.to_string().as_bytes());
+    assert!(out.status.success() && out.stdout.is_empty());
+    assert_eq!(
+        session(&home, "s1").unwrap()["origin"]["projects_session"],
+        true
+    );
 
     // 会話ログが読めなくても、状態の更新は続ける。
     let missing = json!({
