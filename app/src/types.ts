@@ -27,6 +27,8 @@ export interface Origin {
   term_program?: string;
   tty?: string;
   entrypoint?: string;
+  // デスクトップアプリのプロジェクトのスレッドを、このコンピュータで動かしている会話だけが true を持つ。
+  projects_session?: boolean;
 }
 
 export interface SessionState {

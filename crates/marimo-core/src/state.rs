@@ -84,6 +84,10 @@ pub struct Origin {
     /// 会話ログの各行にある `entrypoint`。値の意味が確認できるまでは、移動の判断には使わず記録だけする。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entrypoint: Option<String>,
+    /// デスクトップアプリの Code タブのプロジェクトのスレッドを、利用者のコンピュータで動かしている会話か。
+    /// 会話ログの `projectsSession` から取る。一度分かったら、その会話の間は消さない。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub projects_session: bool,
     /// Windows で、フックの親のコンソールからたどった最上位のウィンドウ。Windows でだけ記録する。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<WindowRef>,
@@ -123,7 +127,10 @@ pub struct ProcessRef {
 
 impl Origin {
     pub fn is_empty(&self) -> bool {
-        !self.has_env_clues() && !self.has_window_clues() && self.entrypoint.is_none()
+        !self.has_env_clues()
+            && !self.has_window_clues()
+            && self.entrypoint.is_none()
+            && !self.projects_session
     }
 
     fn has_env_clues(&self) -> bool {
@@ -152,6 +159,7 @@ impl Origin {
         let mut next = match process {
             Some(p) if p.has_window_clues() => Origin {
                 entrypoint: previous.entrypoint,
+                projects_session: previous.projects_session,
                 ..p.clone()
             },
             Some(p) if p.has_env_clues() => Origin {

@@ -296,6 +296,13 @@ fn apply_session(
             let usage = extras.transcript.as_ref().and_then(|t| t.usage.as_ref());
             let entrypoint = usage.and_then(|u| u.entrypoint.as_deref());
             next.origin = Origin::merge(next.origin.as_ref(), extras.origin.as_ref(), entrypoint);
+            if extras
+                .transcript
+                .as_ref()
+                .is_some_and(|t| t.projects_session)
+            {
+                next.origin.get_or_insert_default().projects_session = true;
+            }
             if let Some(u) = usage
                 && let Some(ctx) =
                     context_from_transcript(next.context.as_ref(), u.context_tokens, now_ms())
@@ -1206,6 +1213,7 @@ mod tests {
             transcript: Some(TranscriptTail {
                 usage: None,
                 title: title.map(str::to_owned),
+                ..TranscriptTail::default()
             }),
             ..HookExtras::default()
         };
@@ -1225,6 +1233,37 @@ mod tests {
                 .as_deref(),
             Some("デスクトップのタイトル")
         );
+    }
+
+    #[test]
+    fn keeps_the_projects_session_mark() {
+        let (_d, home) = home();
+        let input = |event: &str| -> HookInput {
+            serde_json::from_value(
+                json!({"session_id":"p1","hook_event_name":event,"transcript_path":"/t.jsonl"}),
+            )
+            .unwrap()
+        };
+        let tail = |projects_session: bool| HookExtras {
+            transcript: Some(TranscriptTail {
+                projects_session,
+                ..TranscriptTail::default()
+            }),
+            ..HookExtras::default()
+        };
+        let marked = |home: &MarimoHome| {
+            read_session(home, Provider::Claude, "p1")
+                .unwrap()
+                .origin
+                .is_some_and(|o| o.projects_session)
+        };
+        apply_hook(&home, &input("UserPromptSubmit"), &tail(false)).unwrap();
+        assert!(!marked(&home));
+        apply_hook(&home, &input("UserPromptSubmit"), &tail(true)).unwrap();
+        assert!(marked(&home));
+        // 会話ログの末尾に印の付いた行が無い回でも、印は消さない。
+        apply_hook(&home, &input("Stop"), &tail(false)).unwrap();
+        assert!(marked(&home));
     }
 
     #[test]

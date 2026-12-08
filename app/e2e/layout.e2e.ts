@@ -26,6 +26,7 @@ function snapshot() {
         status: "waiting",
         status_reason: "permission",
         updated_at: now,
+        origin: { bundle_id: "com.anthropic.claudefordesktop", projects_session: true },
         activity: { kind: "tool", tool: "Bash", summary: "npm test" },
       },
       {
@@ -99,6 +100,9 @@ test("each corner places the stage, panel and bubble", async ({ page }, info) =>
 test("pressing the stage hides and shows the panel", async ({ page }) => {
   await open(page);
   await expect(page.locator(".row-agents")).toHaveText("サブ 3");
+  // デスクトップアプリのプロジェクトのスレッドの行だけに PJ の印が付く。
+  await expect(page.locator("#rows .row-project")).toHaveCount(1);
+  await expect(page.locator("#rows .s-waiting .row-project")).toHaveText("PJ");
   // 作業中の行は 1 段なのでチャットのタイトルを出さず、承認待ちの行だけが出す。
   await expect(page.locator("#rows .chat-title")).toHaveCount(1);
 

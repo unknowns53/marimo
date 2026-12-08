@@ -444,7 +444,7 @@ body {
   opacity: 0.9;
 }
 
-.row-agents {
+.row-badge {
   margin-right: calc(4 * var(--u));
   padding: 0 calc(4 * var(--u));
   border-radius: calc(4 * var(--u));
