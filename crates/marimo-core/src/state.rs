@@ -276,6 +276,10 @@ pub struct SessionState {
     /// 会話のタイトル。statusLine の session_name か、会話ログの custom-title の行から取る。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// Codex の端末の画面で、この会話から最後に開いたサイドチャットのタイトル。サイドチャットを開いている間は
+    /// 端末のタイトルがそちらに変わるので、行を押したときにこの名前でもターミナルを探す。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_chat_title: Option<String>,
     #[serde(default)]
     pub status: Status,
     /// 今の status になった時刻。吹き出しが「同じ状態が続いている間」を見分けるのに使う。
@@ -360,6 +364,7 @@ impl SessionState {
             repo: None,
             repo_checked_cwd: None,
             title: None,
+            side_chat_title: None,
             status: Status::Idle,
             status_since: 0,
             started_at: 0,
@@ -459,6 +464,10 @@ pub struct HookInput {
     /// 要約を書く言語。入力には含まれず、store が display.json と OS の言語から決めて入れる。
     #[serde(skip)]
     pub lang: Lang,
+    /// PermissionRequest の承認を、利用者ではなく自動レビューが判断するか。入力には含まれず、Codex のフックが
+    /// rollout から読んで入れる。request_permissions も自動レビューへ回るかは確認できていないので、そちらには使わない。
+    #[serde(skip)]
+    pub reviewed_automatically: bool,
     pub session_id: String,
     pub hook_event_name: String,
     #[serde(default)]
@@ -693,6 +702,11 @@ fn main_update(
                 (Status::Working, Act::Set(a))
             }
         }
+        // 自動レビューの間は利用者が何もしなくてよいので、作業中のままにする。却下されたときは Codex が
+        // 理由を会話に返して作業を続ける。
+        "PermissionRequest" if input.reviewed_automatically => {
+            (Status::Working, Act::Set(tool().1))
+        }
         "PermissionRequest" => (Status::Waiting, Act::Set(tool().1)),
         "PostToolUse" | "PostToolUseFailure" | "PermissionDenied" | "ElicitationResult" => {
             (Status::Working, Act::Keep)
@@ -769,6 +783,7 @@ fn main_update(
     };
 
     let reason: Option<String> = match input.hook_event_name.as_str() {
+        "PermissionRequest" if input.reviewed_automatically => None,
         "PermissionRequest" => Some("permission".to_owned()),
         "PreToolUse" => match input.tool_name.as_deref() {
             Some("AskUserQuestion" | "request_user_input") => Some("question".to_owned()),
@@ -871,7 +886,7 @@ fn subagent_update(
     }
     // 親の会話と同じく、質問や計画の承認のツールも呼ばれた時点で利用者の答えを待つ。
     let asks_permission = match input.hook_event_name.as_str() {
-        "PermissionRequest" => true,
+        "PermissionRequest" => !input.reviewed_automatically,
         "PreToolUse" => matches!(
             input.tool_name.as_deref(),
             Some("request_permissions" | "AskUserQuestion" | "ExitPlanMode" | "request_user_input")
@@ -1172,6 +1187,29 @@ mod tests {
                 expected,
                 "event {event} from {current:?}"
             );
+        }
+    }
+
+    #[test]
+    fn approvals_for_the_automatic_reviewer_keep_working() {
+        let cases = [
+            json!({"session_id":"s1","hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"ls"}}),
+            json!({"session_id":"s1","hook_event_name":"PermissionRequest","tool_name":"Bash","agent_id":"a1"}),
+        ];
+        let cur = SessionState {
+            status: Status::Working,
+            ..SessionState::new("s1")
+        };
+        for event in cases {
+            let reviewed = HookInput {
+                reviewed_automatically: true,
+                ..input(event.clone())
+            };
+            let Transition::Write(next) = transition(&reviewed, Some(&cur), 1) else {
+                panic!("event {event} wrote nothing");
+            };
+            assert_eq!(next.status, Status::Working, "event {event}");
+            assert_eq!(next.own_status_reason, None, "event {event}");
         }
     }
 

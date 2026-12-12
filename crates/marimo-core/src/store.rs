@@ -377,6 +377,13 @@ pub fn apply_title(
     update_existing(home, provider, session_id, |s| s.title = Some(title))
 }
 
+/// サイドチャットのタイトルを、元の会話の行に書く。サイドチャット自身には行を作らない。
+pub fn apply_side_chat_title(home: &MarimoHome, session_id: &str, title: String) -> io::Result<()> {
+    update_existing(home, Provider::Codex, session_id, |s| {
+        s.side_chat_title = Some(title)
+    })
+}
+
 fn update_existing(
     home: &MarimoHome,
     provider: Provider,
