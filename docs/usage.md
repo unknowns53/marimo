@@ -431,7 +431,7 @@ Idle sessions are not shown in the panel. If a session should be working, waitin
 3. If you use `CLAUDE_CONFIG_DIR` with Claude Code, check that `install` changed the settings.json under it. If you use a different settings file, register again by specifying it with `--settings` (see [Subcommands and the settings file location](development.md#subcommands-and-the-settings-file-location)).
 4. Check that files are being created in `~/.marimo/sessions/`. If files exist but nothing appears, restart the app.
 5. Tools that were already running before registration may not have loaded the hooks or plugins. Restart those tools. OpenCode also needs its background service restarted. In Codex, also check that you trusted the marimo hooks with `/hooks`.
-6. Codex, OpenCode, and agy conversations that Claude Code delegated work to are not shown in the panel, so that the same work is not listed twice. How they are recognized is described in the "What ... records" section for each tool.
+6. Codex, OpenCode, and agy conversations that Claude Code delegated work to, and OpenCode and agy conversations that Codex delegated work to, are not shown in the panel, so that the same work is not listed twice. Codex side chats are not shown either. How they are recognized is described in the "What ... records" section for each tool.
 7. Check that the tool and interface you use are not listed as unsupported in [Testing status](development.md#testing-status).
 
 ### A finished session stays on the panel

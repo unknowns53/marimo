@@ -184,11 +184,34 @@ pub fn rate_limits_from_account(result: &Value, now_ms: u64) -> Option<CodexRate
     rate_limits(limits, now_ms, now_ms)
 }
 
-/// rollout の先頭の session_meta から、会話を始めたクライアントの名前（originator）を読む。
-/// originator の値は Codex のドキュメントに無く、app-server を通して始めた会話では、クライアントが
-/// initialize で名乗った clientInfo.name が入る。先頭の行は基本の指示を含んで 20 KB ほどになるので、
+/// rollout の先頭の session_meta のうち、誰が会話を始めたかを表す値。
+pub struct SessionMeta {
+    /// 会話を始めたクライアントの名前。値は Codex のドキュメントに無く、app-server を通して始めた会話では、
+    /// クライアントが initialize で名乗った clientInfo.name が入る。
+    pub originator: String,
+    /// 会話ができた経緯。codex-cli 0.177 のローカルの rollout で、利用者が始めた会話の "user" のほか、
+    /// サイドチャットの "tui_side_chat"、サブエージェントの "subagent"、自動レビューの "guardian_review" を
+    /// 確認した。サブエージェントや自動レビューも、親の会話と同じ originator を書く。codex-cli 0.159.3 の rollout には無かった。
+    pub thread_source: Option<String>,
+}
+
+impl SessionMeta {
+    /// 利用者が自分で開いたクライアントで、自分で始めた会話かを判断する。macOS と Windows のローカルの rollout で、
+    /// デスクトップアプリが "Codex Desktop" を、端末の Codex CLI が "codex-tui" を、VS Code の拡張機能が
+    /// "codex_vscode" を書くことを確認した。`codex exec`（"codex_exec"）や、Claude Code から作業を任された
+    /// codex-async（"codex-async-bridge"）と Codex プラグイン（"Claude Code"）のように、プログラムから始めた
+    /// 会話はここに入らない。サイドチャットは利用者が開くが、元の会話の画面の中で動くので、行を分けない。
+    pub fn started_by_hand(&self) -> bool {
+        matches!(
+            self.originator.as_str(),
+            "Codex Desktop" | "codex-tui" | "codex_vscode"
+        ) && self.thread_source.as_deref().is_none_or(|s| s == "user")
+    }
+}
+
+/// rollout の先頭の session_meta を読む。先頭の行は基本の指示を含んで 20 KB ほどになるので、
 /// 64 KB まで読んで行が終わらなければ諦める。
-pub fn originator(path: &Path) -> Option<String> {
+pub fn session_meta(path: &Path) -> Option<SessionMeta> {
     #[derive(Deserialize)]
     struct Meta {
         #[serde(rename = "type")]
@@ -198,28 +221,23 @@ pub fn originator(path: &Path) -> Option<String> {
     #[derive(Deserialize)]
     struct MetaPayload {
         originator: Option<String>,
+        thread_source: Option<String>,
     }
     const HEAD_LIMIT: u64 = 64 * 1024;
     let mut head = Vec::new();
     let read = File::open(path).and_then(|f| f.take(HEAD_LIMIT).read_to_end(&mut head));
     let end = read.ok().and(head.iter().position(|b| *b == b'\n'))?;
-    serde_json::from_slice::<Meta>(&head[..end])
+    let meta = serde_json::from_slice::<Meta>(&head[..end])
         .ok()
-        .filter(|m| m.kind == "session_meta")
-        .and_then(|m| m.payload.originator)
+        .filter(|m| m.kind == "session_meta")?;
+    Some(SessionMeta {
+        originator: meta.payload.originator?,
+        thread_source: meta.payload.thread_source,
+    })
 }
 
 pub fn started_by_desktop_app(originator: &str) -> bool {
     originator == "Codex Desktop"
-}
-
-/// 利用者が自分で開いたクライアントから始めた会話かを判断する。macOS と Windows のローカルの rollout で、
-/// デスクトップアプリが "Codex Desktop" を、端末の Codex CLI が "codex-tui" を、VS Code の拡張機能が
-/// "codex_vscode" を書くことを確認した。`codex exec`（"codex_exec"）や、Claude Code から作業を任された
-/// codex-async（"codex-async-bridge"）と Codex プラグイン（"Claude Code"）のように、プログラムから始めた
-/// 会話はここに入らない。
-pub fn started_by_hand(originator: &str) -> bool {
-    matches!(originator, "Codex Desktop" | "codex-tui" | "codex_vscode")
 }
 
 /// `$CODEX_HOME/session_index.jsonl` の末尾から、この会話の最後の thread_name を探す。
@@ -388,28 +406,47 @@ mod tests {
     }
 
     #[test]
-    fn originator_reads_the_session_meta() {
-        let meta = |originator: &str, instructions: usize| {
+    fn session_meta_tells_conversations_started_by_hand() {
+        let meta = |originator: &str, source: Option<&str>, instructions: usize| {
             json!({"timestamp": "2026-09-20T01:00:00.000Z", "type": "session_meta",
-                   "payload": {"id": "t1", "originator": originator, "cli_version": "0.130.0",
+                   "payload": {"id": "t1", "originator": originator, "thread_source": source,
+                               "cli_version": "0.130.0",
                                "base_instructions": {"text": "x".repeat(instructions)}}})
             .to_string()
         };
         let event = json!({"timestamp": "2026-09-20T01:00:00.000Z", "type": "event_msg",
                            "payload": {"type": "user_message", "originator": "Codex Desktop"}})
         .to_string();
+        // (rollout の行, 読めた originator, 手で始めた会話か)
         let cases = [
-            (vec![meta("Codex Desktop", 20_000)], Some("Codex Desktop")),
             (
-                vec![meta("codex-async-bridge", 20_000)],
-                Some("codex-async-bridge"),
+                vec![meta("Codex Desktop", Some("user"), 20_000)],
+                Some(("Codex Desktop", true)),
             ),
-            (vec![meta("Codex Desktop", 70_000)], None),
-            (vec![event, meta("Codex Desktop", 10)], None),
+            (
+                vec![meta("codex-tui", None, 20_000)],
+                Some(("codex-tui", true)),
+            ),
+            (
+                vec![meta("codex-tui", Some("tui_side_chat"), 10)],
+                Some(("codex-tui", false)),
+            ),
+            (
+                vec![meta("codex-tui", Some("subagent"), 10)],
+                Some(("codex-tui", false)),
+            ),
+            (
+                vec![meta("codex-async-bridge", None, 20_000)],
+                Some(("codex-async-bridge", false)),
+            ),
+            (vec![meta("Codex Desktop", Some("user"), 70_000)], None),
+            (vec![event, meta("Codex Desktop", Some("user"), 10)], None),
         ];
         for (i, (lines, want)) in cases.iter().enumerate() {
+            let got = session_meta(write(lines).path());
             assert_eq!(
-                originator(write(lines).path()).as_deref(),
+                got.as_ref()
+                    .map(|m| (m.originator.as_str(), m.started_by_hand())),
                 *want,
                 "case {i}"
             );

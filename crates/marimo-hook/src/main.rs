@@ -169,20 +169,22 @@ fn hook(provider: Provider) -> Result<(), String> {
     let title = codex::codex_home()
         .filter(|_| parsed.wants_codex_title())
         .and_then(|home| codex::thread_name(&home, &parsed.session_id));
-    let originator = parsed
+    let meta = parsed
         .transcript_path
         .as_deref()
         .filter(|_| provider == Provider::Codex)
-        .and_then(|p| codex::originator(std::path::Path::new(p)));
+        .and_then(|p| codex::session_meta(std::path::Path::new(p)));
     let home = home()?;
     let current = store::read_session(&home, provider, &parsed.session_id);
     // サブエージェントのフックで親の行を書くのは承認待ちの出入りだけなので、起動元の手がかりは
     // 親の会話のフックからだけ取る。
     let extras = store::HookExtras {
-        origin: parsed
-            .subagent()
-            .is_none()
-            .then(|| origin::detect(&parsed.hook_event_name, originator.as_deref())),
+        origin: parsed.subagent().is_none().then(|| {
+            origin::detect(
+                &parsed.hook_event_name,
+                meta.as_ref().map(|m| m.originator.as_str()),
+            )
+        }),
         transcript,
         rollout,
         title,
@@ -190,8 +192,8 @@ fn hook(provider: Provider) -> Result<(), String> {
         // デスクトップアプリの ambient suggestions のように rollout を残さない会話は originator を読めないので、
         // 読めない会話には行を作らない。ただし SessionEnd は transcript_path を持たずに届くので、
         // 手で始めたと分かって既に作った行は残す。
-        hidden: match originator.as_deref() {
-            Some(o) => !codex::started_by_hand(o),
+        hidden: match &meta {
+            Some(m) => !m.started_by_hand(),
             None => provider == Provider::Codex && current.is_none(),
         },
         ..store::HookExtras::default()
@@ -287,11 +289,9 @@ fn antigravity_hook(event: Option<&str>) -> Result<(), String> {
         raw.hook_event_name = event.to_owned();
     }
     let home = home()?;
-    // Claude Code の中から起動した agy（Claude Code から作業を任された agy-async など）は、任せた側の
-    // Claude Code の行が作業中を示しているので並べない。agy は自分の環境をフックへ引き継ぐので、
-    // Claude Code が子プロセスに設定する CLAUDECODE が見える。並べない会話の transcript は読まず、
-    // 既に行があれば消すだけにする。
-    let hidden = std::env::var_os("CLAUDECODE").is_some_and(|v| !v.is_empty());
+    // Claude Code や Codex の中から起動した agy（作業を任された agy-async など）は、任せた側の行が
+    // 作業中を示しているので並べない。並べない会話の transcript は読まず、既に行があれば消すだけにする。
+    let hidden = delegated();
     let current = store::read_session(&home, Provider::Antigravity, &raw.conversation_id);
     let transcript = raw
         .transcript_path
@@ -322,6 +322,15 @@ fn antigravity_hook(event: Option<&str>) -> Result<(), String> {
         ..store::HookExtras::default()
     };
     store::apply_hook(&home, &parsed, &extras).map_err(|e| format!("write failed: {e}"))
+}
+
+// Claude Code はツールから起動したプロセスに CLAUDECODE=1 を、Codex はシェルのコマンドに CODEX_THREAD_ID を
+// 設定する。agy は自分の環境をフックへ引き継ぐので、任された agy のフックにはこれらが見える。
+// Claude Code 自身のフックにも CLAUDECODE が見えるので、Claude Code のフックでは使わない。
+fn delegated() -> bool {
+    ["CLAUDECODE", "CODEX_THREAD_ID"]
+        .iter()
+        .any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()))
 }
 
 fn record(label: &str) -> Result<(), String> {

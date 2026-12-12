@@ -42,12 +42,14 @@ const FROM_CHILD = new Set([
 
 const LIMIT = 500
 
-// Claude Code が作業を任せるために起動した OpenCode の会話は、任せた側の Claude Code の行がすでに作業中を
-// 示しているので、行を作らない。Claude Code はツールから起動したプロセスの環境に CLAUDECODE=1 を入れ、
-// opencode run --standalone が立てる専用のサーバーはそれを受け継ぐ。端末の画面がつなぐバックグラウンドの
-// サービス（opencode serve --service）も、Claude Code の中から起動されるとこの値を持ったまま利用者が開いた
-// 会話を動かすので、サービスでは見分けに使わない。
-const DELEGATED = process.env.CLAUDECODE === "1" && !process.argv.includes("--service")
+// Claude Code や Codex が作業を任せるために起動した OpenCode の会話は、任せた側の行がすでに作業中を
+// 示しているので、行を作らない。Claude Code はツールから起動したプロセスの環境に CLAUDECODE=1 を、Codex は
+// シェルのコマンドに CODEX_THREAD_ID を入れ、opencode run --standalone が立てる専用のサーバーはそれを受け継ぐ。
+// 端末の画面がつなぐバックグラウンドのサービス（opencode serve --service）も、どちらかの中から起動されると
+// この値を持ったまま利用者が開いた会話を動かすので、サービスでは見分けに使わない。
+const DELEGATED =
+  (process.env.CLAUDECODE === "1" || !!process.env.CODEX_THREAD_ID) &&
+  !process.argv.includes("--service")
 
 // プラグインが場所ごとに読み込まれても、同じモジュールの値を分け合って同じイベントを二度渡さない。
 const seen = new Set()
