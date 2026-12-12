@@ -220,12 +220,13 @@ async function handle(ctx, event) {
     remember(known, sessionID, true)
   } else if (parent === undefined && !known.has(sessionID)) {
     const info = await lookup(ctx, sessionID)
+    // 引けなかったセッションは、サブエージェントかもしれないので覚えず、次のイベントで引き直す。
     if (info?.parentID) {
       parent = info.parentID
       remember(children, sessionID, parent)
-    } else {
+    } else if (info) {
       remember(known, sessionID, true)
-      if (info) payload.session = { title: info.title, directory: info.location?.directory }
+      payload.session = { title: info.title, directory: info.location?.directory }
     }
   }
   // サブエージェントが実行の許可や質問の答えを待つ間は、親の行を承認待ちとして見せる。marimo-hook は、

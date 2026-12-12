@@ -468,6 +468,10 @@ pub struct HookInput {
     /// rollout から読んで入れる。request_permissions も自動レビューへ回るかは確認できていないので、そちらには使わない。
     #[serde(skip)]
     pub reviewed_automatically: bool,
+    /// PreToolUse が引数の決まる前の予告で、同じ呼び出しの PreToolUse が後から届くか。統計はツールの呼び出しを
+    /// 後の方だけで数える。入力には含まれず、OpenCode の session.tool.input.started を読み替えたときだけ立てる。
+    #[serde(skip)]
+    pub tool_announced: bool,
     pub session_id: String,
     pub hook_event_name: String,
     #[serde(default)]
@@ -865,6 +869,17 @@ fn subagent_update(
         next.fill_own();
         next.agents.remove(agent);
         return Some(next);
+    }
+    // フックは別々のプロセスで動くので、SubagentStop の後に同じサブエージェントのツールの終わりが届くことがある。
+    // 終わった後のイベントで一覧へ戻すと、終わったサブエージェントが AGENT_STALE_MS のあいだ作業中に見える。
+    let known = current.is_some_and(|c| c.agents.contains_key(agent));
+    if !known
+        && matches!(
+            input.hook_event_name.as_str(),
+            "PostToolUse" | "PostToolUseFailure" | "PermissionDenied"
+        )
+    {
+        return None;
     }
     // ファイルがまだ無くても作る。サブエージェントが動いている間は行を作業中として出すので、
     // フックを入れる前から動いていた会話でも、ここで行が現れる。行の名前は親の会話の次の
@@ -1712,9 +1727,15 @@ mod tests {
         assert_eq!(s.own_status, Some(Status::Done));
 
         // 別のサブエージェントのツールの結果では、a1 の承認待ちは消えない。
-        let other = write(transition(&sub("PostToolUse", "a2"), Some(&s), 45));
+        let other = write(transition(&sub("PreToolUse", "a2"), Some(&s), 44));
+        let other = write(transition(&sub("PostToolUse", "a2"), Some(&other), 45));
         assert_eq!(other.status, Status::Waiting);
         assert!(other.agents["a1"].pending.is_some());
+        // 一覧に無いサブエージェントのツールの結果では、一覧へ戻さない。
+        assert_eq!(
+            transition(&sub("PostToolUse", "a2"), Some(&s), 45),
+            Transition::Nothing
+        );
 
         for end in ["PostToolUse", "PostToolUseFailure", "PermissionDenied"] {
             let after = write(transition(&sub(end, "a1"), Some(&s), 50));

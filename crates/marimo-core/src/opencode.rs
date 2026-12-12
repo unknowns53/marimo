@@ -184,6 +184,7 @@ pub fn translate(input: &OpencodeInput, now_ms: u64) -> Event {
             HookInput {
                 tool_name: Some(tool_name),
                 tool_input,
+                tool_announced: input.kind == "session.tool.input.started",
                 ..hook("PreToolUse")
             }
         }

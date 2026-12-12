@@ -248,15 +248,46 @@ pub struct HookExtras {
     /// 行を作らない会話。プログラムから始めた Codex の会話は、利用者が見守る相手ではなく、Claude Code から
     /// 任されたものなら任せた側の行がすでに作業中を示しているので、並べない。既にある行は、ここで消す。
     pub hidden: bool,
+    /// 行が既にあるときだけ書き、無ければ作らない。行の有無はロックの中で読み直して決めるので、
+    /// ロックを待つ間に別のフックが作った行は消さずに更新する。
+    pub only_existing: bool,
 }
 
 pub fn apply_hook(home: &MarimoHome, input: &HookInput, extras: &HookExtras) -> io::Result<()> {
-    let path = home
-        .session_file(input.provider, &input.session_id)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "unusable session_id"))?;
-    let result = apply_session(home, &path, input, extras);
-    // 利用制限はアカウント全体の値なので、セッションの状態が変わらないイベントでも書く。
-    // write_codex_rate_limits が自分でロックを取るので、セッションのロックを放してから呼ぶ。
+    let result = {
+        let _lock = lock_home(home);
+        apply_session(home, input, extras)
+    };
+    with_rate_limits(home, extras, result)
+}
+
+/// 入力の読み替えが今の状態によるツールのフックを書く。ロックを取ってから session_id の状態を読み直し、
+/// それを `translate` に渡して読み替えた入力を apply_hook と同じ規則で書く。ロックの外で読んだ状態で
+/// 読み替えると、ロックを待つ間に別のフックが書いた状態と食い違う。`translate` が None を返したら何も書かない。
+pub fn apply_translated_hook(
+    home: &MarimoHome,
+    provider: Provider,
+    session_id: &str,
+    extras: &HookExtras,
+    translate: impl FnOnce(Option<&SessionState>) -> Option<HookInput>,
+) -> io::Result<()> {
+    let result = {
+        let _lock = lock_home(home);
+        match translate(read_session(home, provider, session_id).as_ref()) {
+            Some(input) => apply_session(home, &input, extras),
+            None => Ok(()),
+        }
+    };
+    with_rate_limits(home, extras, result)
+}
+
+// 利用制限はアカウント全体の値なので、セッションの状態が変わらないイベントでも書く。
+// write_codex_rate_limits が自分でロックを取るので、セッションのロックを放してから呼ぶ。
+fn with_rate_limits(
+    home: &MarimoHome,
+    extras: &HookExtras,
+    result: io::Result<()>,
+) -> io::Result<()> {
     let limits = extras.rollout.as_ref().and_then(|r| r.rate_limits.as_ref());
     match limits.map(|l| write_codex_rate_limits(home, l)) {
         Some(Err(e)) if result.is_ok() => Err(e),
@@ -264,17 +295,18 @@ pub fn apply_hook(home: &MarimoHome, input: &HookInput, extras: &HookExtras) -> 
     }
 }
 
-fn apply_session(
-    home: &MarimoHome,
-    path: &Path,
-    input: &HookInput,
-    extras: &HookExtras,
-) -> io::Result<()> {
-    let _lock = lock_home(home);
+// 呼ぶ側がロックを持っていること。
+fn apply_session(home: &MarimoHome, input: &HookInput, extras: &HookExtras) -> io::Result<()> {
+    let path = home
+        .session_file(input.provider, &input.session_id)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "unusable session_id"))?;
+    let path = path.as_path();
     let current = read_session(home, input.provider, &input.session_id);
     let now = now_ms();
     let transition = if extras.hidden {
         Transition::Delete
+    } else if extras.only_existing && current.is_none() {
+        Transition::Nothing
     } else {
         let input = HookInput {
             lang: Lang::resolve(home),
@@ -703,8 +735,9 @@ fn prune_temp_files(dir: &Path, now: SystemTime) -> io::Result<usize> {
 /// 承認待ちのセッションも、会話ログの末尾から見分けて待機へ戻す。
 /// バックグラウンドへ移した Claude Code の会話は新しい session_id の行で続くので、元の行は古さによらず消す。
 ///
-/// 消したセッションがまだ動いていても、SessionEnd と SubagentStop 以外のフックが次に届けば
-/// `transition` がファイルを作り直すので、行は次の操作で戻る。`transition` がファイルのないセッションに
+/// 消したセッションがまだ動いていても、SessionEnd と SubagentStop、一覧に無いサブエージェントの PostToolUse・
+/// PostToolUseFailure・PermissionDenied 以外のフックが次に届けば `transition` がファイルを作り直すので、
+/// 行は次の操作で戻る。`transition` がファイルのないセッションに
 /// `Transition::Nothing` を返すイベントを増やすときは、この前提を確認し直す。
 pub fn prune_stale_sessions(
     home: &MarimoHome,
@@ -752,10 +785,23 @@ pub fn prune_stale_sessions(
                 None => modified_before(&path, now, max_age),
             } || turn == LastTurn::Moved
                 || session.as_ref().is_some_and(abandoned);
+            // 統計には、見回りの時刻ではなく状態が実際に変わった時刻を記録する。見回りの時刻にすると、
+            // 止まっていた間も作業中や承認待ちとして集計される。
             let next = session.as_ref().filter(|_| !stale).and_then(|s| {
                 release_orphan(s, lang, now_ms)
-                    .or_else(|| release_interrupted(s, turn, lang, now_ms))
-                    .or_else(|| expire_agents(s, lang, now_ms))
+                    .map(|n| (n, last_hook_at(s, now_ms)))
+                    .or_else(|| {
+                        let LastTurn::Interrupted { at_ms } = turn else {
+                            return None;
+                        };
+                        release_interrupted(s, turn, lang, now_ms).map(|n| (n, at_ms))
+                    })
+                    .or_else(|| {
+                        expire_agents(s, lang, now_ms).map(|n| {
+                            let at = n.status_since;
+                            (n, at)
+                        })
+                    })
             });
             (read, session, stale, next)
         };
@@ -767,9 +813,9 @@ pub fn prune_stale_sessions(
         if !lock.is_held() || read_file(&path).ok() != read {
             continue;
         }
-        if let Some(next) = next {
+        if let Some((next, changed_at)) = next {
             match write_json_atomic(&path, &next) {
-                Ok(()) => record_stats(home, session.as_ref(), Some(&next), now_ms),
+                Ok(()) => record_stats(home, session.as_ref(), Some(&next), changed_at, now_ms),
                 Err(e) => {
                     first_err.get_or_insert(e);
                 }
@@ -779,7 +825,8 @@ pub fn prune_stale_sessions(
         match fs::remove_file(&path) {
             Ok(()) => {
                 removed += 1;
-                record_stats(home, session.as_ref(), None, now_ms);
+                let changed_at = session.as_ref().map_or(now_ms, |s| last_hook_at(s, now_ms));
+                record_stats(home, session.as_ref(), None, changed_at, now_ms);
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => {
@@ -788,6 +835,14 @@ pub fn prune_stale_sessions(
         }
     }
     first_err.map_or(Ok(removed), Err)
+}
+
+// 行を最後に書いたフックの時刻。updated_at を持たない古い形式のファイルは、分からないので now_ms にする。
+fn last_hook_at(session: &SessionState, now_ms: u64) -> u64 {
+    match session.updated_at {
+        0 => now_ms,
+        t => t,
+    }
 }
 
 // 会話ログが読めないときは、移ったか止めたか分からないので何もしない。
@@ -801,7 +856,9 @@ fn last_turn(session: &SessionState) -> LastTurn {
 }
 
 fn release_orphan(session: &SessionState, lang: Lang, now_ms: u64) -> Option<SessionState> {
-    let busy = matches!(session.status, Status::Working | Status::Waiting);
+    // 親がエラーで終わった行は、サブエージェントが動いていてもエラーのまま見せるので、agents で見分ける。
+    let busy =
+        matches!(session.status, Status::Working | Status::Waiting) || !session.agents.is_empty();
     if !busy || !session.host.as_ref().is_some_and(process::has_exited) {
         return None;
     }
@@ -901,18 +958,20 @@ pub fn refresh_antigravity_steps(
             first_err.get_or_insert(e);
             continue;
         }
-        record_stats(home, Some(&before), Some(&next), now_ms);
+        record_stats(home, Some(&before), Some(&next), now_ms, now_ms);
     }
     first_err.map_or(Ok(()), Err)
 }
 
+// `at_ms` は記録する出来事の時刻で、`now_ms` は追記する日付のファイルを決める。
 fn record_stats(
     home: &MarimoHome,
     before: Option<&SessionState>,
     after: Option<&SessionState>,
+    at_ms: u64,
     now_ms: u64,
 ) {
-    let events = stats::events(before, after, None, now_ms);
+    let events = stats::events(before, after, None, at_ms);
     if let Err(e) = stats::append(home, &events, now_ms) {
         eprintln!("marimo: cannot record stats: {e}");
     }

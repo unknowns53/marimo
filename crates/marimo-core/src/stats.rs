@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::paths::MarimoHome;
 use crate::state::{HookInput, Provider, SessionState, Status};
-use crate::store::{create_private_dir_all, private_file_options, write_json_atomic};
+use crate::store::{create_private_dir_all, private_file_options, write_json_durable};
 use crate::time::utc_date;
 
 /// 統計の画面が遡るのは 30 日までなので、地方時との差を見込んで UTC の日付で少し長めに残す。
@@ -85,7 +85,7 @@ pub fn events(
             "SessionStart" if main && input.source.as_deref() == Some("compact") => {
                 out.push(event(StatKind::Compact));
             }
-            "PreToolUse" => {
+            "PreToolUse" if !input.tool_announced => {
                 if let Some(name) = input.tool_name.as_deref().filter(|n| !n.is_empty()) {
                     let cmd = matches!(name, "Bash" | "PowerShell")
                         .then(|| input.tool_input.as_ref()?.get("command")?.as_str())
@@ -325,7 +325,8 @@ pub fn read_active_days(home: &MarimoHome) -> BTreeMap<String, u64> {
 
 pub fn write_active_days(home: &MarimoHome, days: &BTreeMap<String, u64>) -> io::Result<()> {
     create_private_dir_all(&home.stats_dir())?;
-    write_json_atomic(&home.active_days_file(), days)
+    // 元の記録は RETENTION_DAYS で消えて作り直せないので、ディスクへ書き切ってから置き換える。
+    write_json_durable(&home.active_days_file(), days)
 }
 
 pub fn read_since(home: &MarimoHome, since_ms: u64) -> Vec<StatEvent> {

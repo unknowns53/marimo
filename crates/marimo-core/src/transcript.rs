@@ -272,7 +272,8 @@ fn parse_line(bytes: &[u8]) -> Option<TranscriptUsage> {
 }
 
 pub(crate) fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|w| w == needle)
+    // windows は長さ 0 で panic するので、空の needle は先に返す。
+    needle.is_empty() || haystack.windows(needle.len()).any(|w| w == needle)
 }
 
 #[cfg(test)]
