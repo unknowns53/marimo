@@ -204,6 +204,11 @@ fn hook(provider: Provider) -> Result<(), String> {
         },
         ..store::HookExtras::default()
     };
+    let side_chat = meta.as_ref().and_then(|m| m.side_chat_of());
+    if let (Some(parent), Some(title)) = (side_chat, extras.title.clone()) {
+        store::apply_side_chat_title(&home, parent, title)
+            .map_err(|e| format!("write failed: {e}"))?;
+    }
     store::apply_hook(&home, &parsed, &extras).map_err(|e| format!("write failed: {e}"))
 }
 

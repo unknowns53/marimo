@@ -223,9 +223,19 @@ pub struct SessionMeta {
     /// サイドチャットの "tui_side_chat"、サブエージェントの "subagent"、自動レビューの "guardian_review" を
     /// 確認した。サブエージェントや自動レビューも、親の会話と同じ originator を書く。codex-cli 0.159.3 の rollout には無かった。
     pub thread_source: Option<String>,
+    /// サイドチャットの元の会話の id。
+    pub forked_from_id: Option<String>,
 }
 
 impl SessionMeta {
+    /// サイドチャットなら、元の会話の id を返す。
+    pub fn side_chat_of(&self) -> Option<&str> {
+        (self.thread_source.as_deref() == Some("tui_side_chat"))
+            .then_some(self.forked_from_id.as_deref())
+            .flatten()
+            .filter(|id| !id.is_empty())
+    }
+
     /// 利用者が自分で開いたクライアントで、自分で始めた会話かを判断する。macOS と Windows のローカルの rollout で、
     /// デスクトップアプリが "Codex Desktop" を、端末の Codex CLI が "codex-tui" を、VS Code の拡張機能が
     /// "codex_vscode" を書くことを確認した。`codex exec`（"codex_exec"）や、Claude Code から作業を任された
@@ -252,6 +262,7 @@ pub fn session_meta(path: &Path) -> Option<SessionMeta> {
     struct MetaPayload {
         originator: Option<String>,
         thread_source: Option<String>,
+        forked_from_id: Option<String>,
     }
     const HEAD_LIMIT: u64 = 64 * 1024;
     let mut head = Vec::new();
@@ -263,6 +274,7 @@ pub fn session_meta(path: &Path) -> Option<SessionMeta> {
     Some(SessionMeta {
         originator: meta.payload.originator?,
         thread_source: meta.payload.thread_source,
+        forked_from_id: meta.payload.forked_from_id,
     })
 }
 

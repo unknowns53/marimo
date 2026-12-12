@@ -19,10 +19,11 @@ pub enum Target {
     ItermSession {
         tty: String,
     },
-    /// tty、タイトル、作業フォルダの順で探す。open_app は、見つからなかったときに Ghostty を前面に出すかどうか。
+    /// tty、タイトル、作業フォルダの順で探す。タイトルは titles の順に試す。open_app は、見つからなかったときに
+    /// Ghostty を前面に出すかどうか。
     GhosttyTerminal {
         tty: Option<String>,
-        title: Option<String>,
+        titles: Vec<String>,
         cwd: Option<String>,
         open_app: bool,
     },
@@ -89,7 +90,12 @@ pub fn plan(session: &SessionState) -> Target {
     if session.provider == Provider::Opencode {
         return Target::GhosttyTerminal {
             tty: None,
-            title: session.title.as_deref().map(opencode_terminal_title),
+            titles: session
+                .title
+                .as_deref()
+                .map(opencode_terminal_title)
+                .into_iter()
+                .collect(),
             cwd: session.cwd.clone(),
             open_app: false,
         };
@@ -134,7 +140,13 @@ pub fn plan(session: &SessionState) -> Target {
     if term == Some("ghostty") || bundle == Some(GHOSTTY) {
         return Target::GhosttyTerminal {
             tty: origin.tty.clone(),
-            title: session.title.clone(),
+            // Codex の端末の画面は、サイドチャットを開いている間、端末のタイトルをサイドチャットの名前にする。
+            titles: [&session.title, &session.side_chat_title]
+                .into_iter()
+                .flatten()
+                .filter(|t| !t.is_empty())
+                .cloned()
+                .collect(),
             cwd: session.cwd.clone(),
             open_app: true,
         };
@@ -237,15 +249,12 @@ pub fn run(target: Target) {
         }
         Target::GhosttyTerminal {
             tty,
-            title,
+            titles,
             cwd,
             open_app,
         } => {
-            let args = [
-                title.as_deref().unwrap_or(""),
-                cwd.as_deref().unwrap_or(""),
-                tty.as_deref().unwrap_or(""),
-            ];
+            let mut args = vec![cwd.as_deref().unwrap_or(""), tty.as_deref().unwrap_or("")];
+            args.extend(titles.iter().map(String::as_str));
             if !osascript(GHOSTTY_SCRIPT, &args) && open_app {
                 open(&["-b", GHOSTTY]);
             }
@@ -451,9 +460,10 @@ end run
 // タイトルで見つからなければ、作業フォルダが一致するターミナルが一つだけのときにそれを選ぶ。
 const GHOSTTY_SCRIPT: &str = r#"
 on run argv
-  set wanted to item 1 of argv
-  set wantedDir to item 2 of argv
-  set wantedTty to item 3 of argv
+  set wantedDir to item 1 of argv
+  set wantedTty to item 2 of argv
+  set wantedTitles to {}
+  if (count of argv) > 2 then set wantedTitles to items 3 thru -1 of argv
   if application "Ghostty" is not running then return "absent"
   tell application "Ghostty"
     if wantedTty is not "" then
@@ -467,19 +477,20 @@ on run argv
         end repeat
       end try
     end if
-    if wanted is not "" then
+    repeat with w in wantedTitles
+      set wanted to contents of w
+      set tagged to wanted & " | "
       repeat with t in terminals
         set n to name of t
         set bare to n
         if n contains " " then set bare to text ((offset of " " in n) + 1) thru -1 of n
-        set tagged to wanted & " | "
         if n is wanted or bare is wanted or n starts with tagged or bare starts with tagged then
           focus t
           activate
           return "ok"
         end if
       end repeat
-    end if
+    end repeat
     if wantedDir is not "" then
       set match to missing value
       set hits to 0
@@ -626,7 +637,7 @@ mod tests {
             plan(&ghostty),
             Target::GhosttyTerminal {
                 tty: Some("/dev/ttys002".into()),
-                title: Some("seed 600 比較".into()),
+                titles: vec!["seed 600 比較".into()],
                 cwd: Some("/w/proj".into()),
                 open_app: true,
             }
@@ -861,7 +872,21 @@ mod tests {
                 codex("019a-77b2", Some("ghostty")),
                 Target::GhosttyTerminal {
                     tty: None,
-                    title: None,
+                    titles: vec![],
+                    cwd: Some("/w/proj".into()),
+                    open_app: true,
+                },
+            ),
+            (
+                "codex with a side chat open",
+                SessionState {
+                    title: Some("元の会話".into()),
+                    side_chat_title: Some("脇の相談".into()),
+                    ..codex("019a-77b2", Some("ghostty"))
+                },
+                Target::GhosttyTerminal {
+                    tty: None,
+                    titles: vec!["元の会話".into(), "脇の相談".into()],
                     cwd: Some("/w/proj".into()),
                     open_app: true,
                 },
@@ -900,23 +925,23 @@ mod tests {
             ..session(None, None, None)
         };
         let cases = [
-            (Some("短い題"), Some("OC | 短い題".to_owned())),
+            (Some("短い題"), vec!["OC | 短い題".to_owned()]),
             (
                 Some("1234567890123456789012345678901234567890"),
-                Some("OC | 1234567890123456789012345678901234567890".to_owned()),
+                vec!["OC | 1234567890123456789012345678901234567890".to_owned()],
             ),
             (
                 Some("12345678901234567890123456789012345678901"),
-                Some("OC | 1234567890123456789012345678901234567\u{2026}".to_owned()),
+                vec!["OC | 1234567890123456789012345678901234567\u{2026}".to_owned()],
             ),
-            (None, None),
+            (None, vec![]),
         ];
         for (title, wanted) in cases {
             assert_eq!(
                 plan(&opencode(title)),
                 Target::GhosttyTerminal {
                     tty: None,
-                    title: wanted,
+                    titles: wanted,
                     cwd: Some("/w/proj".into()),
                     open_app: false,
                 },

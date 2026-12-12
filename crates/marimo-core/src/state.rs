@@ -276,6 +276,10 @@ pub struct SessionState {
     /// 会話のタイトル。statusLine の session_name か、会話ログの custom-title の行から取る。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// Codex の端末の画面で、この会話から最後に開いたサイドチャットのタイトル。サイドチャットを開いている間は
+    /// 端末のタイトルがそちらに変わるので、行を押したときにこの名前でもターミナルを探す。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_chat_title: Option<String>,
     #[serde(default)]
     pub status: Status,
     /// 今の status になった時刻。吹き出しが「同じ状態が続いている間」を見分けるのに使う。
@@ -360,6 +364,7 @@ impl SessionState {
             repo: None,
             repo_checked_cwd: None,
             title: None,
+            side_chat_title: None,
             status: Status::Idle,
             status_since: 0,
             started_at: 0,
