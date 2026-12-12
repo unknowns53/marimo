@@ -39,7 +39,8 @@ Categories are separated by dots, and if a more specific category has no lines, 
 | `done.short` | Finished in under 2 minutes |
 | `done` | Finished in 2 to 15 minutes, or the time taken is unknown |
 | `done.long` | Finished after 15 minutes or more |
-| `error.rate_limit` | Stopped because a usage limit was reached |
+| `error.rate_limit` | Stopped because a usage limit was reached (`rate_limit` in Claude Code, `provider.rate_limit` in OpenCode) |
+| `error.<reason>` | Stopped for another reason that the tool reports, such as `error.overloaded` from Claude Code or `error.max_invocations` from Antigravity. Without lines for it, the lines of `error` are used |
 | `error` | Any other error |
 
 The time to finish is measured from sending the prompt to the end of the response. The following two placeholders can be used in the lines.
@@ -71,7 +72,7 @@ All assets must be transparent PNGs (an image format that supports a transparent
 | `name` | The character's name (ID). Make it the same as the folder name |
 | `display_name` | The name shown in the **Character** list of the settings window. If written like Koharu's, `{"ja": "小春", "en": "Koharu"}`, the name for the interface language is used, falling back to the other one. If omitted, `name` is used |
 | `pixelated` | If `true`, images are drawn without smoothing the pixels when scaled, and the breathing motion is turned off. Use it for pixel art |
-| `mode` | How the character is drawn. Only `"standing"` (a standing picture) works. `"sprite"` exists only as a type definition and is not implemented, so specifying it hides the character |
+| `mode` | How the character is drawn. Only `"standing"` (a standing picture) works. `"sprite"` exists only as a type definition and is not implemented, so a character that specifies it cannot be shown. At startup marimo shows the default character instead, and when you switch to it in the settings, the previous character stays |
 | `canvas` | The `width` and `height` of the asset canvas, used for the aspect ratio of the character area |
 | `expressions` | For each expression name, the image file `image` and the blink variant `blink`. Only expressions with a `blink` blink |
 | `rules.status` | The base expression for each of the five states (`idle`, `working`, `waiting`, `done`, `error`) |

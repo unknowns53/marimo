@@ -132,7 +132,7 @@ cd ..
 
 `marimo-hook install` は、Claude Code のフックと statusLine を登録し、Codex のフォルダがあれば Codex のフックを、OpenCode の設定のフォルダがあれば OpenCode のプラグインを、agy の設定のフォルダ（`~/.gemini/config`）があれば Antigravity のフックを登録します。
 
-最初に `--dry-run` を付けると、ファイルを書き換えずに、変更後の settings.json と変更点だけを表示します。
+最初に `--dry-run` を付けると、ファイルを書き換えずに、追加・削除するフックや statusLine の変更前後といった変更点だけを表示します。
 
 ```bash
 ./target/release/marimo-hook install --dry-run

@@ -68,7 +68,7 @@ Node.js のバージョンは、ビルドツールの Vite と、テストツー
 
    `args` を持つフックは exec form と呼ばれ、Claude Code はシェルを経由せずに `command` の実行ファイルを直接起動し、`args` をそのまま引数として渡します。シェルを経由しないため、パスに空白があっても引用符で囲む必要がなく、シェルの設定ファイルが出力した文字列がフックの出力に混ざることもありません。exec form に対応した Claude Code のバージョンは、README の[動作環境](../README.ja.md#動作環境)に記載しています。
 
-   marimo のフックは、場所によらず実行ファイルの名前が `marimo-hook`（Windows では `marimo-hook.exe`）であるもので見分けます。`<marimo-hook のパス> hook` という文字列をシェルに渡す形のフックや、`MARIMO_HOME` を変えて試したときのように別の場所の `marimo-hook` を指すフックが登録されている場合は、今の場所の exec form の一つにまとめます。今の形のフックが無ければ、最初の一つを同じグループの同じ位置のまま書き換え、残りを取り除きます。
+   marimo のフックは、場所によらず実行ファイルの名前が `marimo-hook`（Windows では `marimo-hook.exe`）であるもので見分けます。実行ファイルの前に別のコマンドや変数の代入が付いたものは、利用者のものとみなして変更しません。`<marimo-hook のパス> hook` という文字列をシェルに渡す形のフックや、`MARIMO_HOME` を変えて試したときのように別の場所の `marimo-hook` を指すフックが登録されている場合は、今の場所の exec form の一つにまとめます。今の形のフックが無ければ、最初の一つを同じグループの同じ位置のまま書き換え、残りを取り除きます。
 
 3. statusLine を登録します（[statusLine のラップのしかた](#statusline-のラップのしかた)を参照）。
 4. Codex のフックを登録します（[Codex のフック](#codex-のフック)を参照）。
@@ -254,7 +254,7 @@ marimo のデータはすべて `~/.marimo` に保存されます。環境変数
 | `stats/active-days.json` | 統計の欄の毬藻の累計に使う、地方時の日付ごとの動いていた時間のミリ秒。`stats/<日付>.jsonl` は 32 日で消えるので、一昨日より前の日の合計をアプリの画面部分が集計してここへ残します。統計の欄を開いたときと、ウィジェットが 6 時間ごとに書きます。このファイルは削除しません |
 | `.lock` | フックどうしが同時に書き込んで衝突しないためのロックファイル |
 
-`display.json` の項目は以下のとおりです。値が無いときや正しくないときは、右の列の値を使用します。
+`display.json` の項目は以下のとおりです。値が無いときや正しくないときは、右の列の値を使用します。ファイル全体が JSON として読めないときは、すべての値が無いものとして読みますが、ほかの設定を失わないよう、そのファイルには設定を保存しません。手で直すまで、設定の変更は保存されません。
 
 | 項目 | 内容 | 値が無いとき、正しくないとき |
 | --- | --- | --- |
@@ -539,7 +539,7 @@ Claude Code のセッションは、届いたフックによって以下の状�
 | OpenCode | プラグインがシェルを経由せずに起動する | プラグインを動かしている OpenCode のサービスのプロセス |
 | Antigravity | Unix では `sh -c` で起動する | ターミナルの `agy` のプロセス |
 
-アプリは起動時と 10 分ごとに、作業中か承認待ちのセッションのプロセスが終了していれば、中断されたものとして待機へ戻し、実行中だったサブエージェントの記録も外します。親の会話が完了かエラーで、サブエージェントが実行中のために作業中と表示されていたセッションは、未読の結果なので完了かエラーのまま残し、サブエージェントの記録のみを外します。
+アプリは起動時と 10 分ごとに、作業中か承認待ちのセッションのプロセスが終了していれば、中断されたものとして待機へ戻し、実行中だったサブエージェントの記録も外します。親の会話が完了で、サブエージェントが実行中のために作業中と表示されていたセッションは、未読の結果なので完了のまま残し、サブエージェントの記録のみを外します。親の会話がエラーで終わったセッションは、サブエージェントが実行中でもエラーと表示し、プロセスが終了していればサブエージェントの記録のみを外します。
 
 待機のセッションのプロセスが終了していれば、そのセッションのファイルを削除します。Claude Code がバックグラウンドで用意しておく予備のプロセス（`claude bg-spare`）は、自分の session_id で SessionStart を送って待機のセッションを作成し、使われないまま 60 分ほどで終了しても SessionEnd を送らないためです。待機のセッションはパネルに表示されないため、ファイルを削除したセッションがまだ続いていても見え方は変わらず、次のフックでファイルが作成し直されます。
 
@@ -610,7 +610,7 @@ OpenCode v2 のプラグイン（`install` が OpenCode の設定のフォルダ
 | `session.created` | SessionStart | 待機。タイトルと作業フォルダ（`location.directory`）を記録する |
 | `session.renamed` | なし | タイトルのみを書き換える |
 | `session.execution.started` | UserPromptSubmit | 作業中 |
-| `session.tool.input.started`、`session.tool.called` | PreToolUse | 作業中。ツールの名前と引数を Claude Code のものに置き換える |
+| `session.tool.input.started`、`session.tool.called` | PreToolUse | 作業中。ツールの名前と引数を Claude Code のものに置き換える。統計は `session.tool.called` でだけ呼び出しを数える |
 | `session.tool.success`、`session.tool.failed` | PostToolUse、PostToolUseFailure | 作業中 |
 | `permission.asked` | PermissionRequest | 承認待ち |
 | `permission.replied` | PostToolUse か PermissionDenied（`reply` が `reject`） | 作業中 |
@@ -670,7 +670,7 @@ agy のフック（`install` が `~/.gemini/config/hooks.json` に登録する�
 
   agy 1.5.9 の会話の DB では、step が増えないまま応答を待った時間は最長 46 秒、考え始めてから応答の step が終わるまでは最長 89 秒でした。誤って待機に戻すと動作中の会話がパネルから消えるため、余裕を大きく取り、プロセスが終了した作業中のセッションを戻すまでの時間（遅くとも 10 分ほど）と揃えています。誤って待機に戻しても、次の PreToolUse か PostToolUse で作業中に、Stop で完了に戻ります。Gemini のデスクトップアプリの agy は、止めたあとの会話の DB を開いていません。デスクトップアプリで最初の応答の前に止めた会話が、DB を読めないまま 10 分で待機に戻ることは確認しましたが、ターンの途中で DB を開いたままにしているかは確認していません。
 - **Claude Code や Codex から任された会話** フックの環境に `CLAUDECODE` か `CODEX_THREAD_ID` があるときは、状態ファイルを作成せず、既存の状態ファイルを削除します。agy は自分の環境をフックへ引き継ぐため、Claude Code や Codex の中から起動した agy（作業を任された agy-async など）のフックには、Claude Code がツールから起動したプロセスに設定する `CLAUDECODE=1` か、Codex が実行するシェルのコマンドに設定する `CODEX_THREAD_ID` が見えます。任せた側のセッションがすでに作業中を示しているため、同じ作業を別のセッションとして並べないためです。
-- **サブエージェント** agy のサブエージェントは、親とは別の会話の ID でフックを出し、入力に親を指す項目はありません。サブエージェントの transcript の先頭の行は、親からの指示を載せた `SYSTEM_MESSAGE` の行で、その本文が `sender=<親の会話の ID>` を含みます。そこで、transcript の先頭の 2 KB にこの形があるときのみ、サブエージェントの会話とみなし、そのイベントを親のセッションの中で動作するサブエージェントとして記録します。サブエージェントの transcript は最初のツールの呼び出しまで作成されないため、transcript を読めず、まだ状態ファイルの無い会話のイベントは捨てます。利用者が始めた会話の transcript は、最初のフックの前に作成されていることを確認しています。
+- **サブエージェント** agy のサブエージェントは、親とは別の会話の ID でフックを出し、入力に親を指す項目はありません。サブエージェントの transcript の先頭の行は、親からの指示を載せた `SYSTEM_MESSAGE` の行で、その本文が `sender=<親の会話の ID>` を含みます。そこで、transcript の先頭の 2 KB にこの形があるときのみ、サブエージェントの会話とみなし、そのイベントを親のセッションの中で動作するサブエージェントとして記録します。サブエージェントがさらにサブエージェントを起動したときは、親の transcript を最大 8 段たどり、最上位の会話のセッションに記録します。サブエージェントの transcript は最初のツールの呼び出しまで作成されないため、transcript を読めず、まだ状態ファイルの無い会話のイベントは捨てます。利用者が始めた会話の transcript は、最初のフックの前に作成されていることを確認しています。
 - **作業の要約** `run_command` は Bash で、agy が付けるコマンドの説明（`toolSummary`）を要約に使用します。`read_file` と `view_file` は Read、`write_file`、`write_to_file`、`create_file` は Write、`edit_file`、`replace_file_content`、`multi_replace_file_content` は Edit、`grep_search` は Grep、`search_web` と `read_url_content` は WebSearch と WebFetch、`invoke_subagent` は Agent として扱います。
 - **コンテキスト使用率** transcript の最後のモデルの応答の行にある `input_tokens` と `cache_read_tokens` の合計を、トークン数として表示します。agy はモデルのコンテキストの上限をフックにも transcript にも書き込まないため、パーセントは表示しません。
 - **タイトル** Gemini のデスクトップアプリは、会話に付けたタイトルを、agy のデータのフォルダ（`artifactDirectoryPath` の二つ上）の `annotations/<会話の ID>.pbtxt` に、protobuf のテキスト形式の `title:"..."` として書き込みます。ターンの始まりと終わりにこのファイルを読み、タイトルにします。この形式は文書に無く、ローカルのファイルで確認したものです。agy の CLI はこのファイルを作成しないため、CLI の会話には、パネルに作業フォルダの名前のみが表示されます。
@@ -680,7 +680,7 @@ agy のフック（`install` が `~/.gemini/config/hooks.json` に登録する�
 
 ### 起動元のアプリの見分け方
 
-macOS のフックは、どのアプリから起動されたかを環境変数 `__CFBundleIdentifier` で取得します。Codex のデスクトップアプリから動作するセッションのように、この変数が無いときは、セッションの開始時とプロンプトの送信時に、フックの祖先のプロセスを近い順にたどります。アプリの中にある実行ファイルが見つかれば、それを含む一番外側のアプリの `Info.plist` から bundle id を読んで記録します。Claude Code の CLI を含む claude.app のように、前面に表示できないアプリ（`Info.plist` に `LSBackgroundOnly` を持つもの）は飛ばして、その先の祖先を検索します。それでもアプリが分からない Codex のセッションでは、rollout の先頭の `session_meta` にある `originator` が `Codex Desktop` なら、Codex のデスクトップアプリ（`com.openai.codex`）から始めた会話として記録します。この値は Codex の文書に無く、ローカルの rollout で確認したものです。
+macOS のフックは、どのアプリから起動されたかを環境変数 `__CFBundleIdentifier` で取得します。Codex のデスクトップアプリから動作するセッションのように、この変数が無いときは、セッションの開始時とプロンプトの送信時、およびセッションにまだ記録が無いときに、フックの祖先のプロセスを近い順にたどります。アプリの中にある実行ファイルが見つかれば、それを含む一番外側のアプリの `Info.plist` から bundle id を読んで記録します。Claude Code の CLI を含む claude.app のように、前面に表示できないアプリ（`Info.plist` に `LSBackgroundOnly` を持つもの）は飛ばして、その先の祖先を検索します。それでもアプリが分からない Codex のセッションでは、rollout の先頭の `session_meta` にある `originator` が `Codex Desktop` なら、Codex のデスクトップアプリ（`com.openai.codex`）から始めた会話として記録します。この値は Codex の文書に無く、ローカルの rollout で確認したものです。
 
 デスクトップアプリの Code タブから動作する Claude Code の CLI の環境には、`CLAUDE_CODE_HOST_SESSION_ID` が入っています。値は `local_` で始まるアプリの中の会話の id で、アプリが `~/Library/Application Support/Claude/claude-code-sessions` に置く会話の記録の `sessionId` と同じであることを確認しています。フックはこれを `desktop_session` として記録し、パネルのセッションを押したときに `claude://code/continue?session=` に渡します。この変数も Claude Code の文書に無いため、値が無いか形が異なるとき（`local_` に英数字とハイフンが 64 文字までのもの以外）は、アプリを前面に表示するのみにします。
 
