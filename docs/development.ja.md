@@ -245,6 +245,7 @@ marimo のデータはすべて `~/.marimo` に保存されます。環境変数
 | `display.json` | 表示の設定。項目は下表を参照 |
 | `window.json` | ウィンドウの位置と、立ち絵を置いているウィンドウの隅 |
 | `acknowledged.json` | 既読にした完了などのトリガーの記録 |
+| `characters/<ID>/` | 利用者が置くキャラクターの素材（[自分のキャラクターを作る](customize.ja.md#自分のキャラクターを作る)を参照）。marimo はこのフォルダを作成しません。アプリは `marimo-character` の URL スキームでこのフォルダの中のファイルだけを画面部分へ渡します |
 | `dialogue.json` | 利用者が記載するセリフの上書き。marimo はこのファイルを作成しません |
 | `dialogue.json.unused-default` | marimo の古いバージョンが書き出した既定のセリフと内容が同じだった `dialogue.json` を、起動時に退避したもの |
 | `bin/marimo-hook` | `install` がコピーしたフックのコマンド。Windows では `marimo-hook.exe`。settings.json はこのパスを指しています |

@@ -331,17 +331,27 @@ function markAllRead(): void {
   refreshAcknowledged();
 }
 
+// 利用者のキャラクター（$MARIMO_HOME/characters/ に置いたもの）の素材の場所。組み込みはアプリと一緒に配る。
+const userCharacterBases = new Map<string, string>();
+
 function characterBase(id: string): string {
-  return new URL(`${id}/`, CHARACTER_ROOT).href;
+  return userCharacterBases.get(id) ?? new URL(`${id}/`, CHARACTER_ROOT).href;
 }
 
-async function loadCharacters(): Promise<unknown> {
+async function loadCharacters(): Promise<string[]> {
   const index = await fetch(new URL("index.json", CHARACTER_ROOT))
     .then((r) => (r.ok ? (r.json() as Promise<unknown>) : []))
     .catch(() => []);
   const listed = Array.isArray(index) ? index.filter((x): x is string => typeof x === "string") : [];
   // 一覧を読めなくても、characterCandidates が選ぶ既定のキャラクターの素材は無事なことがある。
-  const ids = listed.length > 0 ? listed : [DEFAULT_CHARACTER];
+  const builtin = listed.length > 0 ? listed : [DEFAULT_CHARACTER];
+  const user = await invoke<{ root: string; ids: string[] }>("get_user_characters").catch((e) => {
+    console.error("user characters", e);
+    return { root: "", ids: [] };
+  });
+  userCharacterBases.clear();
+  for (const id of user.ids) userCharacterBases.set(id, new URL(`${id}/`, user.root).href);
+  const ids = [...builtin, ...user.ids];
   const loaded = await Promise.all(
     ids.map((id) =>
       loadManifest(characterBase(id)).then(
@@ -354,7 +364,7 @@ async function loadCharacters(): Promise<unknown> {
     ),
   );
   characters = loaded.filter((c) => c !== null);
-  return index;
+  return ids;
 }
 
 // 新しい立ち絵を読み終えてから古いものと入れ替えるので、読めなかったときは今の立ち絵が残る。

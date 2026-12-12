@@ -56,12 +56,17 @@ At startup, if `~/.marimo/dialogue.json` is exactly the same as the default dial
 
 ## Making your own character
 
-The character assets live in `assets/character/`, one folder per character, and are built into the app. The built-in characters are Koharu (Akizuki Koharu), `koharu`, and Clawd, `clawd`. You can add a character without changing any code; after the following steps, rebuild the app.
+You can add a character just by putting its folder of assets in place, without changing any code or rebuilding the app.
 
-1. Under `assets/character/`, create a folder named after the character (an ID written in lowercase letters), and put the images, `manifest.json`, and the default dialogue `dialogue.json` in it. You can also add English dialogue as `dialogue.en.json`. Without it, the English interface also uses `dialogue.json`.
-2. Add the name to the array in `assets/character/index.json`. The order of the array is the order in the **Character** list of the settings window, and the first character is the default.
+1. Under `~/.marimo/characters/`, create a folder named after the character (its ID). The ID may contain only lowercase letters, digits, `-`, and `_`. If `MARIMO_HOME` is set, use `characters/` under that folder instead.
+2. Put the images, `manifest.json`, and the default dialogue `dialogue.json` in the folder. You can also add English dialogue as `dialogue.en.json`. Without it, the English interface also uses `dialogue.json`.
+3. Restart the app. The character appears in the **Character** list of the settings window, after the built-in characters and in order of name.
 
-At startup, if the saved name is not in this list, or that character's `manifest.json` cannot be read, the first (default) character is loaded. If `index.json` itself cannot be read, the default `koharu` is loaded and the settings window lists only `koharu`. If switching characters from the settings window fails, the previous character stays. What happens when an expression image cannot be read is described at the end of this section.
+Folders without a `manifest.json`, and folders with the same ID as a built-in character, are not listed. These folders are outside the app, so they stay when you update it.
+
+The built-in characters are Koharu (Akizuki Koharu), `koharu`, and Clawd, `clawd`. Their assets live in the repository's `assets/character/`, one folder per character, and are built into the app. The array in `assets/character/index.json` is the list of built-in characters; they appear in the settings window in that order, and the first one is the default.
+
+At startup, if the saved name is in neither the built-in nor your own characters (including when you deleted its folder), or that character's `manifest.json` cannot be read, the first (default) character is loaded. If `index.json` itself cannot be read, the default `koharu` is loaded and the settings window lists `koharu` and your own characters. If switching characters from the settings window fails, the previous character stays. What happens when an expression image cannot be read is described at the end of this section.
 
 All assets must be transparent PNGs (an image format that supports a transparent background) of the same canvas size. The character area is fixed at a width of 108 pixels at a scale of 1.0, and its height follows from the aspect ratio of the canvas. Koharu's canvas is 800×1200 pixels, so the area is 108×162; Clawd's is 216×180 pixels, so the area is 108×90. The window height also follows the area. The speech bubble appears just above the top of the area, so keep the margin above the head only as large as any decoration drawn there. The area that receives clicks is built automatically from the alpha (opacity) of each image, so you do not need to prepare it separately.
 

@@ -7,6 +7,7 @@ use std::time::Duration;
 use marimo_core::{LangSetting, MarimoHome, store};
 use serde::{Deserialize, Serialize};
 
+use crate::characters;
 use crate::window_pos::{Corner, StageRect};
 
 pub const MIN: f64 = 0.6;
@@ -253,11 +254,6 @@ fn legacy_panel_mode(mode: &str) -> Option<PanelDisplay> {
         ..PanelDisplay::default()
     })
 }
-
-// 組み込みのキャラクターの一覧。フロントエンドもビルド時にコピーされた同じファイルをメニューに使うので、
-// ここへ埋め込めば、保存してよい名前の一覧が両者でずれない。先頭が既定のキャラクターになる。
-const CHARACTER_INDEX: &str = include_str!("../../../assets/character/index.json");
-const FALLBACK_CHARACTER: &str = "koharu";
 
 // display.json には倍率とパネルの表示とキャラクターと立ち絵の縦横比を一緒に置く。
 // 一つを保存するときにほかを消さないよう、読んでから書き戻す。型を決めて読む項目は lenient で読むので、
@@ -584,27 +580,17 @@ pub fn save_shortcuts(home: &MarimoHome, shortcuts: &Shortcuts) -> io::Result<()
     })
 }
 
-fn characters() -> Vec<String> {
-    serde_json::from_str(CHARACTER_INDEX).unwrap_or_default()
-}
-
-pub fn default_character() -> String {
-    characters()
-        .into_iter()
-        .next()
-        .unwrap_or_else(|| FALLBACK_CHARACTER.to_owned())
-}
-
-/// 組み込みの一覧から外れた名前が残っていても立ち絵の無い状態で起動しないよう、既定のキャラクターへ戻す。
+/// 一覧から外れた名前（消した利用者のキャラクターなど）が残っていても立ち絵の無い状態で起動しないよう、
+/// 既定のキャラクターへ戻す。
 pub fn load_character(home: &MarimoHome) -> String {
     read_display(home)
         .character
-        .filter(|c| characters().contains(c))
-        .unwrap_or_else(default_character)
+        .filter(|c| characters::all(home).contains(c))
+        .unwrap_or_else(characters::default_character)
 }
 
 pub fn save_character(home: &MarimoHome, id: &str) -> io::Result<()> {
-    if !characters().iter().any(|c| c == id) {
+    if !characters::all(home).iter().any(|c| c == id) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "unknown character",
@@ -1062,7 +1048,7 @@ mod tests {
     #[test]
     fn character_choice_falls_back_to_default() {
         let (_d, home) = home();
-        assert_eq!(default_character(), "koharu");
+        assert_eq!(characters::default_character(), "koharu");
         assert_eq!(load_character(&home), "koharu");
         for (content, expected) in [
             (r#"{"character": "koharu"}"#, "koharu"),
@@ -1087,6 +1073,14 @@ mod tests {
         save_character(&home, "clawd").unwrap();
         assert!(save_character(&home, "bogus").is_err());
         assert_eq!(load_character(&home), "clawd");
+        let hiyori = home.characters_dir().join("hiyori");
+        fs::create_dir_all(&hiyori).unwrap();
+        fs::write(hiyori.join("manifest.json"), "{}").unwrap();
+        save_character(&home, "hiyori").unwrap();
+        assert_eq!(load_character(&home), "hiyori");
+        // 利用者が素材を消したら、既定のキャラクターで起動する。
+        fs::remove_dir_all(&hiyori).unwrap();
+        assert_eq!(load_character(&home), "koharu");
     }
 
     #[test]

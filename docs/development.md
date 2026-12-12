@@ -245,6 +245,7 @@ All marimo data is stored in `~/.marimo`. If you set the environment variable `M
 | `display.json` | Display settings. See the table below for the fields |
 | `window.json` | The window position and the corner of the window where the character sits |
 | `acknowledged.json` | Records of triggers, such as done states, that have been marked as read |
+| `characters/<ID>/` | Assets of characters you add yourself (see [Making your own character](customize.md#making-your-own-character)). marimo never creates this folder. The app passes only files inside this folder to the web view, through the `marimo-character` URL scheme |
 | `dialogue.json` | Dialogue overrides you write yourself. marimo never creates this file |
 | `dialogue.json.unused-default` | A `dialogue.json` that was identical to the default dialogue written out by an older version of marimo, moved aside at startup |
 | `bin/marimo-hook` | The hook command copied by `install`. `marimo-hook.exe` on Windows. settings.json points to this path |
