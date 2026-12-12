@@ -93,10 +93,10 @@ describe("limitLine", () => {
       ["codex", "7d 13% · 4%", true],
     ]);
 
-    // Codex のウィンドウがどれも出せなくても、Codex の値がある以上はマークを付けたまま Claude Code のグループだけを出す。
+    // Codex のウィンドウがどれも出せないときは Claude Code のグループだけを出し、Claude Code の値しか無いときと同じくマークを付けない。
     const expired = codex([{ window_minutes: 300, used_percentage: 50, resets_at: past }]);
     const onlyClaude = limitLine({ claude: claude(), codex: expired, antigravity: null }, NOW);
-    expect([onlyClaude?.marked, onlyClaude?.groups.map((g) => g.provider)]).toEqual([true, ["claude"]]);
+    expect([onlyClaude?.marked, onlyClaude?.groups.map((g) => g.provider)]).toEqual([false, ["claude"]]);
     const onlyCodex = limitLine(
       { claude: null, codex: codex([{ window_minutes: 10080, used_percentage: 13, resets_at: null }]), antigravity: null },
       NOW,

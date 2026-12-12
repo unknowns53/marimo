@@ -132,7 +132,7 @@ cd ..
 
 `marimo-hook install` registers the Claude Code hooks and statusLine. It also registers the Codex hooks if a Codex folder exists, the OpenCode plugin if an OpenCode settings folder exists, and the Antigravity hooks if an agy settings folder (`~/.gemini/config`) exists.
 
-Run it first with `--dry-run`. This shows the resulting settings.json and the changes without modifying any file.
+Run it first with `--dry-run`. This shows only the changes, such as the hooks to add or remove and the statusLine before and after, without modifying any file.
 
 ```bash
 ./target/release/marimo-hook install --dry-run

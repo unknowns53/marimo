@@ -188,6 +188,7 @@ fn hook(provider: Provider) -> Result<(), String> {
         origin: parsed.subagent().is_none().then(|| {
             origin::detect(
                 &parsed.hook_event_name,
+                current.is_some(),
                 meta.as_ref().map(|m| m.originator.as_str()),
             )
         }),
@@ -195,13 +196,11 @@ fn hook(provider: Provider) -> Result<(), String> {
         rollout,
         title,
         host: host(&parsed.hook_event_name, current.as_ref()),
+        hidden: meta.as_ref().is_some_and(|m| !m.started_by_hand()),
         // デスクトップアプリの ambient suggestions のように rollout を残さない会話は originator を読めないので、
-        // 読めない会話には行を作らない。ただし SessionEnd は transcript_path を持たずに届くので、
-        // 手で始めたと分かって既に作った行は残す。
-        hidden: match &meta {
-            Some(m) => !m.started_by_hand(),
-            None => provider == Provider::Codex && current.is_none(),
-        },
+        // 読めない会話には行を作らない。ただし SessionEnd は transcript_path を持たずに届き、rollout ができる前に
+        // 届くフックもあるので、手で始めたと分かって既に作った行は残す。
+        only_existing: provider == Provider::Codex && meta.is_none(),
         ..store::HookExtras::default()
     };
     let side_chat = meta.as_ref().and_then(|m| m.side_chat_of());
@@ -230,7 +229,9 @@ fn hermes_hook() -> Result<(), String> {
     let home = home()?;
     let hermes_home = hermes::hermes_home();
     let current = store::read_session(&home, Provider::Hermes, &raw.session_id);
-    match hermes::translate(&raw, current.as_ref(), hermes_home.as_deref(), now_ms()) {
+    // 状態によるのは turn_id の照合だけなので、ロックの外では状態を渡さずに読み替え、フックかどうかと、
+    // タイトルとプロセスを読むかどうかだけを決める。照合はロックの中で読み直した状態で行う。
+    match hermes::translate(&raw, None, hermes_home.as_deref(), now_ms()) {
         hermes::Event::Hook(parsed) => {
             let starts = matches!(
                 parsed.hook_event_name.as_str(),
@@ -248,10 +249,26 @@ fn hermes_hook() -> Result<(), String> {
                 host: host(&parsed.hook_event_name, current.as_ref()),
                 ..store::HookExtras::default()
             };
-            store::apply_hook(&home, &parsed, &extras)
+            store::apply_translated_hook(
+                &home,
+                Provider::Hermes,
+                &raw.session_id,
+                &extras,
+                |current| match hermes::translate(&raw, current, hermes_home.as_deref(), now_ms()) {
+                    hermes::Event::Hook(parsed) => Some(*parsed),
+                    _ => None,
+                },
+            )
         }
-        hermes::Event::Context(context) => {
-            store::apply_context(&home, Provider::Hermes, &raw.session_id, context)
+        // コンテキストの使用量だけを書くイベントは、apply_context が自分でロックを取るので、ロックの外で読んだ
+        // 状態で照合する。
+        hermes::Event::Context(_) => {
+            match hermes::translate(&raw, current.as_ref(), hermes_home.as_deref(), now_ms()) {
+                hermes::Event::Context(context) => {
+                    store::apply_context(&home, Provider::Hermes, &raw.session_id, context)
+                }
+                _ => Ok(()),
+            }
         }
         hermes::Event::Ignore => Ok(()),
     }
@@ -309,30 +326,49 @@ fn antigravity_hook(event: Option<&str>) -> Result<(), String> {
         .as_deref()
         .filter(|p| !p.is_empty() && !hidden)
         .and_then(|p| antigravity::read_transcript(std::path::Path::new(p)).ok());
-    let Some(parsed) = antigravity::translate(&raw, current.as_ref(), transcript.as_ref()) else {
-        return Ok(());
+    // ロックの外で読んだ状態とその読み替えは、タイトル、起動元、プロセスを読むかどうかを決めるのにだけ使う。
+    // 書くかどうかと何を書くかは、ロックの中で読み直した状態で読み替えて決める。
+    let extras = match antigravity::translate(&raw, current.as_ref(), transcript.as_ref()) {
+        Some(parsed) => {
+            let top = parsed.subagent().is_none();
+            // デスクトップアプリはターンの終わりのころにタイトルを付けるので、ターンの始まりと終わりで読み直す。
+            let title = raw
+                .artifact_directory_path
+                .as_deref()
+                .filter(|_| {
+                    top && matches!(parsed.hook_event_name.as_str(), "UserPromptSubmit" | "Stop")
+                })
+                .and_then(|dir| {
+                    antigravity::title(std::path::Path::new(dir), &raw.conversation_id)
+                });
+            store::HookExtras {
+                origin: top
+                    .then(|| origin::detect(&parsed.hook_event_name, current.is_some(), None)),
+                title,
+                host: top
+                    .then(|| host(&parsed.hook_event_name, current.as_ref()))
+                    .flatten(),
+                hidden,
+                context: transcript
+                    .as_ref()
+                    .filter(|_| top && !hidden)
+                    .and_then(|t| antigravity::context(t, now_ms())),
+                ..store::HookExtras::default()
+            }
+        }
+        None => store::HookExtras {
+            hidden,
+            ..store::HookExtras::default()
+        },
     };
-    let top = parsed.subagent().is_none();
-    // デスクトップアプリはターンの終わりのころにタイトルを付けるので、ターンの始まりと終わりで読み直す。
-    let title = raw
-        .artifact_directory_path
-        .as_deref()
-        .filter(|_| top && matches!(parsed.hook_event_name.as_str(), "UserPromptSubmit" | "Stop"))
-        .and_then(|dir| antigravity::title(std::path::Path::new(dir), &raw.conversation_id));
-    let extras = store::HookExtras {
-        origin: top.then(|| origin::detect(&parsed.hook_event_name, None)),
-        title,
-        host: top
-            .then(|| host(&parsed.hook_event_name, current.as_ref()))
-            .flatten(),
-        hidden,
-        context: transcript
-            .as_ref()
-            .filter(|_| top && !hidden)
-            .and_then(|t| antigravity::context(t, now_ms())),
-        ..store::HookExtras::default()
-    };
-    store::apply_hook(&home, &parsed, &extras).map_err(|e| format!("write failed: {e}"))
+    store::apply_translated_hook(
+        &home,
+        Provider::Antigravity,
+        &raw.conversation_id,
+        &extras,
+        |current| antigravity::translate(&raw, current, transcript.as_ref()),
+    )
+    .map_err(|e| format!("write failed: {e}"))
 }
 
 // Claude Code はツールから起動したプロセスに CLAUDECODE=1 を、Codex はシェルのコマンドに CODEX_THREAD_ID を

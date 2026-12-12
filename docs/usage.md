@@ -69,7 +69,7 @@ While the window is hidden, the icon and the session list in its menu keep follo
 
 ## The right-click menu
 
-Right-click the character or the panel to open the icon's menu without **Hide marimo**, **Show marimo**, and **Reset Position**. Each item works the same as in the table in [The menu bar and notification area icon](#the-menu-bar-and-notification-area-icon). The sessions that need your attention are listed at the top, as in the icon's menu, so even while the panel is hidden you can right-click the character and choose the session to jump to.
+Right-click the character or the panel to open the icon's menu without **Hide marimo**, **Show marimo**, **Reset Position**, and **Update Available: X**. Each item works the same as in the table in [The menu bar and notification area icon](#the-menu-bar-and-notification-area-icon). The sessions that need your attention are listed at the top, as in the icon's menu, so even while the panel is hidden you can right-click the character and choose the session to jump to.
 
 When you right-click a session row in the panel, session-specific items appear at the top instead of the session list: **Mark as Read** (for unread done or error sessions), **Copy Working Directory** (when the working directory is known), and **Remove from List**. Right-clicking the usage limits row shows **Refresh Usage Limits Now** at the top instead of the session list. Other settings are in the [settings](#settings) window.
 
@@ -97,7 +97,7 @@ The left side of the window lists eight sections: **Display**, **Bubbles**, **Ch
 | Usage limits | Show for (Claude Code, Codex, Antigravity) | Chooses which tools' values appear in the usage limits row. All are shown by default. Tools you uncheck are not asked to refresh their usage limits. The last update time or any refresh error is shown beside each tool (see [Usage limits](#usage-limits)) |
 | Usage limits | Refresh interval, Refresh Now | Chooses how often the checked tools are asked to refresh their usage limits: **Never**, **Every 5 min**, **Every 10 min**, **Every 15 min**, **Every 30 min**, or **Every 60 min**. The default is **Never**. Click **Refresh Now** to refresh immediately regardless of the interval (see [Usage limits](#usage-limits)) |
 | Statistics | Today, 7 days, 30 days | Shows the number of sessions, working time, times spent waiting for you, and a breakdown of tool calls for the chosen period (see [Statistics](#statistics)) |
-| Shortcuts | Jump to next session needing attention, Show or hide marimo | Assigns optional global keyboard shortcuts that work from any app. Both are unset by default. Click a box and press a combination that includes Ctrl, Alt or Cmd (the Windows key) to set it; click **Clear** or press Backspace / Delete to remove it, and press Esc to cancel. A combination with only Shift cannot be set, because it would stop that character from being typed in other apps |
+| Shortcuts | Jump to next session needing attention, Show or hide marimo | Assigns optional global keyboard shortcuts that work from any app. Both are unset by default. Click a box and press a combination that includes Ctrl, Alt or Cmd (the Windows key) to set it; click **Clear** or press Backspace / Delete to remove it, and press Esc to cancel. A combination with only Shift cannot be set, because it would stop that character from being typed in other apps. Such a combination written into `display.json` by hand is not registered at startup either |
 | Updates | Current version, latest release, last checked | Shows the version of the running marimo and the latest stable release found at the last check, and updates marimo if a newer version exists. Click **Release Notes** to open the GitHub release page (see [Checking for updates](#checking-for-updates)) |
 | General | Launch at login | Turns launching at login on or off. It is off by default (see [Launching at login](#launching-at-login)) |
 | General | Language | Chooses the interface language, **日本語** or **English**. Until you choose one, marimo follows the OS language (see [Language](#language)) |
@@ -189,7 +189,7 @@ Waiting, error, and done sessions take two lines.
   | Codex | The Codex desktop app's icon. On macOS, the Codex app is installed as ChatGPT.app, so the ChatGPT icon may appear | `CX` |
   | Hermes Agent | The bundled Hermes Agent icon | None (the icon is always shown) |
   | OpenCode | On macOS, the OpenCode desktop app's icon. Without it, and on Windows, the bundled OpenCode icon | None (the icon is always shown) |
-  | Antigravity | On macOS, the icon of the Gemini desktop app, which bundles Antigravity | `AG` |
+  | Antigravity | On macOS and Windows, the icon of the Gemini desktop app, which bundles Antigravity | `AG` |
 
 - **Tooltip** Point at a session to see the tool name, the chat title, the full path of the working folder, the full summary, and the command or arguments themselves.
 
@@ -242,7 +242,7 @@ On Windows, it works as follows. Sessions in the Code tab of the desktop app go 
 | The integrated terminal of VS Code and its derivatives (Cursor, VSCodium, Windsurf, and so on) | Passes the working folder to the editor and brings the window with that folder open to the front |
 | Anything else | Walks up the ancestor processes of Claude Code or Codex from the nearest one, and brings the window of the first app found to the front. It does not go above File Explorer |
 
-At session start and whenever a prompt is sent, the hook records the console window and the ancestor processes in which Claude Code or Codex runs. If the recorded window or process has since closed or been replaced by something else, that window is not used. Windows restricts other apps' windows from coming to the front, so the taskbar button may only flash instead. marimo also cannot switch to an app that runs as administrator (see [Clicking a session on Windows does not switch to it](#clicking-a-session-on-windows-does-not-switch-to-it)).
+At session start, whenever a prompt is sent, and when the session first appears, the hook records the console window and the ancestor processes in which Claude Code or Codex runs. If the recorded window or process has since closed or been replaced by something else, that window is not used. Likewise, the folder is passed to the editor only while the recorded editor process is still running. Windows restricts other apps' windows from coming to the front, so the taskbar button may only flash instead. marimo also cannot switch to an app that runs as administrator (see [Clicking a session on Windows does not switch to it](#clicking-a-session-on-windows-does-not-switch-to-it)).
 
 Hermes Agent sessions open the chat where the conversation takes place, on any OS. For Discord conversations, the channel or DM opens in the Discord app, and on Windows the Discord window is brought to the front. For sessions with no known destination, such as CLI conversations, clicking only marks them as read (see [What the Hermes hooks record](development.md#what-the-hermes-hooks-record)).
 
@@ -445,9 +445,9 @@ Sessions whose tool did not report an end leave the panel, or return to idle, af
 | You stopped Antigravity while it was waiting for a model response | It returns to idle after about 10 minutes (see [What the Antigravity hooks record](development.md#what-the-antigravity-hooks-record)) |
 | You moved a Claude Code conversation to the background | The conversation continues in another session, and the original session disappears after about 10 minutes (see [Conversations moved to the background](development.md#conversations-moved-to-the-background)) |
 | The SubagentStart and SubagentStop hooks are not registered in Claude Code | The session stays working for about 30 minutes after the subagent ends. Running `install` again adds only the missing hooks |
-| Anything else, including Antigravity done and error sessions | Session files with no update for 24 hours are deleted, so the session disappears within about a day at most. Done and error sessions collapse once marked as read. Temporary files left behind by interrupted writes are also deleted after 24 hours |
+| Anything else, including Antigravity done and error sessions | Session files with no update for 24 hours are deleted, so the session disappears within about a day at most. Done and error sessions collapse once marked as read. Temporary files left behind by interrupted writes are deleted after 1 hour |
 
-A session shown as working because a subagent was running returns to done or error if the parent conversation is done or errored. Sessions that disappeared come back to the panel when work resumes, because the next hook creates the file again. To remove one right away, right-click the session in the panel and choose **Remove from List**.
+A session shown as working because a subagent was running returns to done if the parent conversation is done. A session whose parent conversation ended in an error stays shown as an error while subagents run. Sessions that disappeared come back to the panel when work resumes, because the next hook creates the file again. To remove one right away, right-click the session in the panel and choose **Remove from List**.
 
 ### Clicking a session on Windows does not switch to it
 
@@ -474,7 +474,7 @@ Quit marimo, then delete any of the following files as needed. All of them can b
 | The files in `~/.marimo/sessions/` | The session list. It is recreated by later hooks |
 | `~/.marimo/acknowledged.json` | The read records |
 | `~/.marimo/window.json` | The window position and the corner of the window where the character sits |
-| `~/.marimo/display.json` | The display, speech bubble, usage limits, character, and language settings (see [Files and data](development.md#files-and-data) for the fields) |
+| `~/.marimo/display.json` | The display, speech bubble, usage limits, character, language, and shortcut settings (see [Files and data](development.md#files-and-data) for the fields) |
 | `~/.marimo/rate_limits.json` | Claude Code's usage limit values |
 | `~/.marimo/codex_rate_limits.json` | Codex's usage limit values |
 | `~/.marimo/antigravity_rate_limits.json` | Antigravity's usage limit values |

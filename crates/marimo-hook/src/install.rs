@@ -192,18 +192,20 @@ fn codex(mode: &Mode, opts: &Options, exe: &Path, lang: Lang) -> Result<(), Stri
     };
     let path = dir.join("hooks.json");
     let mut out = String::from("\nCodex\n");
-    let Some(command) = settings_edit::codex_hook_command(&exe.to_string_lossy(), cfg!(windows))
-    else {
-        out += &unquotable_path("Codex", "Codex", lang);
-        print(&out);
-        return Ok(());
-    };
     if opts.dry_run {
         out += dry_run_note(lang);
     }
     out += &settings_file_line(&path, lang);
     match mode {
+        // 取り除くときは書く文字列を使わないので、パスを引用なしで書けなくても先へ進める。
         Mode::Install => {
+            let Some(command) =
+                settings_edit::codex_hook_command(&exe.to_string_lossy(), cfg!(windows))
+            else {
+                out += &unquotable_path("Codex", "Codex", lang);
+                print(&out);
+                return Ok(());
+            };
             let original = read_settings(&path, true, lang)?;
             let mut file = original
                 .as_ref()
@@ -363,19 +365,20 @@ fn antigravity(mode: &Mode, opts: &Options, exe: &Path, lang: Lang) -> Result<()
     };
     let path = dir.join("hooks.json");
     let mut out = String::from("\nAntigravity\n");
-    let Some(command) =
-        settings_edit::antigravity_hook_command(&exe.to_string_lossy(), cfg!(windows))
-    else {
-        out += &unquotable_path("agy", "Antigravity", lang);
-        print(&out);
-        return Ok(());
-    };
     if opts.dry_run {
         out += dry_run_note(lang);
     }
     out += &settings_file_line(&path, lang);
     match mode {
+        // 取り除くときは書く文字列を使わないので、パスを引用なしで書けなくても先へ進める。
         Mode::Install => {
+            let Some(command) =
+                settings_edit::antigravity_hook_command(&exe.to_string_lossy(), cfg!(windows))
+            else {
+                out += &unquotable_path("agy", "Antigravity", lang);
+                print(&out);
+                return Ok(());
+            };
             let original = read_settings(&path, true, lang)?;
             let mut file = original
                 .as_ref()
@@ -731,12 +734,16 @@ fn ensure_unchanged(path: &Path, original: Option<&[u8]>, lang: Lang) -> Result<
 }
 
 // dotfiles の管理で settings.json がシンボリックリンクになっている場合、rename で
-// リンクそのものを普通のファイルに置き換えないよう、リンク先を書き換える。
+// リンクそのものを普通のファイルに置き換えないよう、リンク先を書き換える。リンク先がまだ無いと
+// canonicalize は失敗するので、そのときはリンクに書かれたパスを、リンクのあるフォルダから読む。
 fn resolve_symlink(path: &Path) -> PathBuf {
     match fs::symlink_metadata(path) {
-        Ok(m) if m.file_type().is_symlink() => {
-            fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
-        }
+        Ok(m) if m.file_type().is_symlink() => fs::canonicalize(path)
+            .or_else(|_| {
+                let dir = path.parent().unwrap_or(Path::new(""));
+                fs::read_link(path).map(|target| dir.join(target))
+            })
+            .unwrap_or_else(|_| path.to_path_buf()),
         _ => path.to_path_buf(),
     }
 }

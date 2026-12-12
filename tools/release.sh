@@ -127,7 +127,16 @@ unreachable() {
 # main では、main の CI のビルドをタグの CI がコピーするので、それを待ってからタグを付ける。ブランチへの push では
 # CI がビルドしないので、すぐにタグを付け、タグの CI に検査とビルドを任せる。
 if [[ "$branch" == "main" ]]; then
-  main_run="$(run_of main)" || fail "main の CI の実行が見つかりません。https://github.com/$(gh repo view --json nameWithOwner --jq .nameWithOwner)/actions を確認してください。"
+  if ! main_run="$(run_of main)"; then
+    # ci.yml の paths-ignore に当たるファイルだけを変えた push では、main の CI が走らない。バージョンのファイルが
+    # もう書き換わっていてコミットを作らなかったときに、先端がそういうコミットだと待っても実行が現れない。
+    hint=""
+    changed="$(git diff --name-only "$sha^" "$sha" 2>/dev/null || true)"
+    if [[ -n "$changed" && -z "$(grep -v -E '\.md$|^docs/|^LICENSE-' <<<"$changed" || true)" ]]; then
+      hint="先端のコミット（${sha:0:12}）は文書（*.md、docs/、LICENSE-*）だけを変えたもので、文書だけの push では main の CI は走りません。gh workflow run CI --ref main で CI を走らせてから、バージョンを変えずにもう一度実行してください。"
+    fi
+    fail "main の CI の実行が見つかりません。${hint}https://github.com/$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || echo '<リポジトリ>')/actions を確認してください。"
+  fi
   echo "main の CI（${main_run}）がテストとビルドを終えるのを待っています"
   waited=0
   wait_run "$main_run" 30 || waited=$?

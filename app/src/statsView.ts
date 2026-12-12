@@ -16,6 +16,8 @@ let shown = false;
 let timer: ReturnType<typeof setInterval> | undefined;
 let last: StatsSummary | null = null;
 let totalMs: number | null = null;
+// 期間を続けて切り替えると、長い期間の応答が後から届くことがある。最後に出した要求の応答だけを描く。
+let loadSeq = 0;
 
 /** 設定のウィンドウの統計の欄。開いている間は 1 分ごとに読み直す。 */
 export function bindStats(): void {
@@ -65,6 +67,7 @@ function renderTotal(ms: number): void {
 }
 
 async function load(): Promise<void> {
+  const seq = ++loadSeq;
   const now = Date.now();
   const from = rangeStart(range, now);
   try {
@@ -72,6 +75,7 @@ async function load(): Promise<void> {
       invoke<StatEvent[]>("get_stats", { sinceMs: from - LOOKBACK_MS }),
       invoke<Snapshot>("get_snapshot").catch(() => null),
     ]);
+    if (seq !== loadSeq || !shown) return;
     last = summarize(events, from, now, liveKeys(snapshot));
     render(last);
   } catch (e) {
@@ -80,7 +84,16 @@ async function load(): Promise<void> {
 }
 
 function render(s: StatsSummary): void {
-  const empty = s.turns === 0 && s.busyMs === 0 && s.tools.length === 0;
+  const empty =
+    s.sessions === 0 &&
+    s.turns === 0 &&
+    s.busyMs === 0 &&
+    s.waits === 0 &&
+    s.waitMs === 0 &&
+    s.errors === 0 &&
+    s.agents === 0 &&
+    s.compactions === 0 &&
+    s.tools.length === 0;
   $("stats-empty").hidden = !empty;
   $("stats-body").hidden = empty;
   if (empty) return;

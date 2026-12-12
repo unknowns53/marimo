@@ -62,7 +62,7 @@ pub struct ToolCall {
 /// 会話の transcript（transcript_full.jsonl）から読んだもの。この形式は文書に無く、agy 1.5.8 が書く形に従う。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Transcript {
-    /// サブエージェントの会話なら、それを起動した親の会話の ID。
+    /// サブエージェントの会話なら、起動した親を最上位までたどった会話の ID。
     pub parent: Option<String>,
     /// 最後の応答の文章。
     pub last_response: Option<String>,
@@ -76,9 +76,7 @@ pub struct Transcript {
 const HEAD_BYTES: u64 = 2048;
 
 pub fn read_transcript(path: &Path) -> io::Result<Transcript> {
-    let mut head = Vec::new();
-    File::open(path)?.take(HEAD_BYTES).read_to_end(&mut head)?;
-    let parent = parent_of(&String::from_utf8_lossy(&head));
+    let parent = head_parent(path)?.map(|p| top_conversation(path, p));
     let (last_response, context_tokens) = search_tail(path, |buf, at_head| {
         let found = last_planner_response(&complete_lines(buf, at_head));
         let done = found.1.is_some();
@@ -89,6 +87,33 @@ pub fn read_transcript(path: &Path) -> io::Result<Transcript> {
         last_response,
         context_tokens,
     })
+}
+
+fn head_parent(path: &Path) -> io::Result<Option<String>> {
+    let mut head = Vec::new();
+    File::open(path)?.take(HEAD_BYTES).read_to_end(&mut head)?;
+    Ok(parent_of(&String::from_utf8_lossy(&head)))
+}
+
+// サブエージェントがさらにサブエージェントを起動すると、transcript の親は途中のサブエージェントを指す。
+// 行は利用者が始めた会話にだけ作るので、親の transcript（conversation_db の説明にある場所）をたどって、
+// 親を持たない会話までさかのぼる。親の transcript が読めなければ、そこで止める。
+fn top_conversation(path: &Path, mut id: String) -> String {
+    let Some(brain) = path.ancestors().nth(4) else {
+        return id;
+    };
+    for _ in 0..8 {
+        let parent_transcript = brain
+            .join(&id)
+            .join(".system_generated")
+            .join("logs")
+            .join("transcript_full.jsonl");
+        match head_parent(&parent_transcript) {
+            Ok(Some(parent)) if parent != id => id = parent,
+            _ => break,
+        }
+    }
+    id
 }
 
 fn parent_of(head: &str) -> Option<String> {

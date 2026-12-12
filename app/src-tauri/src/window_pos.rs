@@ -1,5 +1,5 @@
 use std::fs;
-use std::sync::mpsc;
+use std::sync::{Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -10,6 +10,10 @@ use tauri::{Monitor, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent}
 // ドラッグ中は Moved が連続して届くので、止まってから一度だけ書く。
 const SAVE_AFTER: Duration = Duration::from_millis(400);
 const EDGE_MARGIN: f64 = 24.0;
+
+// reset がウィンドウを置いた位置。その移動も Moved として track に届くので、track はこの位置を一度だけ保存せずに
+// 見送り、reset が消した window.json を書き戻さない。
+static RESET_AT: Mutex<Option<(i32, i32)>> = Mutex::new(None);
 
 /// 立ち絵をウィンドウのどの隅に置くか。パネルは立ち絵の横の画面の内側の方へ置き、上下は立ち絵と同じ端を揃えて
 /// 反対の向きへ伸ばす。立ち絵が画面の右か左か、上か下かの半分にあるかで決める。
@@ -163,13 +167,13 @@ pub fn start(
     size: (f64, f64),
     stage: impl Fn(Corner) -> StageRect,
 ) -> Corner {
-    let (corner, rect) = restore(screen, home, size);
+    let (corner, rect, factor) = restore(screen, home, size);
     // モニタの一覧が空のとき、選び直しは current() のモニタで判定するが、それが保存した位置のモニタとは限らない。
     // 隅を誤って選び直して保存すると、保存した位置を失うので、隅は次にウィンドウが動いたときに選び直す。
     if screen.displays().is_empty() {
         return corner;
     }
-    match settle(screen, rect, corner, stage) {
+    match settle(screen, rect, corner, factor, stage) {
         Some((next, pos)) => {
             save(home, pos, next);
             next
@@ -178,9 +182,9 @@ pub fn start(
     }
 }
 
-// macOS はウィンドウの大きさと位置の変更をあとで適用するので、直後に outer() で読み返すと変更前の値が返る。
-// そのため読み返さず、置いた矩形を返す。
-fn restore(screen: &impl Screen, home: &MarimoHome, size: (f64, f64)) -> (Corner, Rect) {
+// macOS はウィンドウの大きさと位置の変更をあとで適用するので、直後に outer() や factor() で読み返すと変更前の
+// 値が返る。そのため読み返さず、置いた矩形と、大きさを求めた倍率を返す。
+fn restore(screen: &impl Screen, home: &MarimoHome, size: (f64, f64)) -> (Corner, Rect, f64) {
     let displays = screen.displays();
     let saved = fs::read(home.window_file())
         .ok()
@@ -195,7 +199,8 @@ fn restore(screen: &impl Screen, home: &MarimoHome, size: (f64, f64)) -> (Corner
                     .any(|d| d.bounds.contains(p.x + 16, p.y + 16))
         });
     let Some(p) = saved else {
-        let (w, h) = to_physical(size, primary_factor(screen));
+        let factor = primary_factor(screen);
+        let (w, h) = to_physical(size, factor);
         let (x, y) = match default_position(screen, w, h) {
             Some((x, y)) => {
                 place(screen, x, y, w, h);
@@ -206,12 +211,13 @@ fn restore(screen: &impl Screen, home: &MarimoHome, size: (f64, f64)) -> (Corner
                 screen.outer().map_or((0, 0), |r| (r.x, r.y))
             }
         };
-        return (Corner::default(), Rect { x, y, w, h });
+        return (Corner::default(), Rect { x, y, w, h }, factor);
     };
     let target = displays
         .iter()
         .find(|d| d.bounds.contains(p.x + 16, p.y + 16));
-    let (w, h) = to_physical(size, target.map_or_else(|| screen.factor(), |d| d.factor));
+    let factor = target.map_or_else(|| screen.factor(), |d| d.factor);
+    let (w, h) = to_physical(size, factor);
     let (x, y) = fit(
         Rect {
             x: p.x,
@@ -228,6 +234,7 @@ fn restore(screen: &impl Screen, home: &MarimoHome, size: (f64, f64)) -> (Corner
             top: p.top,
         },
         Rect { x, y, w, h },
+        factor,
     )
 }
 
@@ -235,7 +242,10 @@ fn restore(screen: &impl Screen, home: &MarimoHome, size: (f64, f64)) -> (Corner
 pub fn reset(screen: &impl Screen, home: &MarimoHome, size: (f64, f64)) -> Corner {
     let (w, h) = to_physical(size, primary_factor(screen));
     match default_position(screen, w, h) {
-        Some((x, y)) => place(screen, x, y, w, h),
+        Some((x, y)) => {
+            place(screen, x, y, w, h);
+            *RESET_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some((x, y));
+        }
         None => screen.set_size(w, h),
     }
     let _ = fs::remove_file(home.window_file());
@@ -301,13 +311,14 @@ pub fn anchor(current: Rect, w: i32, h: i32, corner: Corner, area: Option<Rect>)
 
 /// ウィンドウを置き終えた位置で、立ち絵のある画面の半分に合う隅を選び直す。隅が変わったら、立ち絵が画面上で
 /// 動かないようウィンドウをずらして、新しい隅と位置を返す。`stage` は隅ごとのウィンドウの中の立ち絵の領域を返す。
+/// `factor` は `window` の置かれたモニタの倍率。
 pub fn settle(
     screen: &impl Screen,
     window: Rect,
     current: Corner,
+    factor: f64,
     stage: impl Fn(Corner) -> StageRect,
 ) -> Option<(Corner, (i32, i32))> {
-    let factor = screen.factor();
     let (cx, cy) = stage_center(window, stage(current), factor);
     let area = work_at(screen, cx, cy)?;
     let (next, (x, y)) = relocate(window, current, &stage, factor, area)?;
@@ -363,7 +374,7 @@ fn fit(rect: Rect, area: Option<Rect>) -> (i32, i32) {
     )
 }
 
-/// ウィンドウが止まるたびに `settled` を呼び、それが返した位置と隅を保存する。
+/// ウィンドウが止まるたびに `settled` を呼び、それが返した位置と隅を保存する。reset が置いた位置で止まったときは除く。
 pub fn track(
     window: &WebviewWindow,
     home: MarimoHome,
@@ -374,6 +385,9 @@ pub fn track(
         while let Ok(mut pos) = rx.recv() {
             while let Ok(next) = rx.recv_timeout(SAVE_AFTER) {
                 pos = next;
+            }
+            if RESET_AT.lock().unwrap_or_else(|e| e.into_inner()).take() == Some(pos) {
+                continue;
             }
             let (pos, corner) = settled(pos);
             save(&home, pos, corner);

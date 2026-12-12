@@ -286,6 +286,9 @@ pub fn started_by_desktop_app(originator: &str) -> bool {
 /// 名前を付け直すたびに行が書き足され、最後の行が有効になる（codex-rs/rollout/src/session_index.rs）。
 /// タイトルのために大きく読むことはせず、末尾の一回分の範囲に無ければ諦める。
 pub fn thread_name(codex_home: &Path, session_id: &str) -> Option<String> {
+    if session_id.is_empty() {
+        return None;
+    }
     #[derive(Deserialize)]
     struct Entry {
         id: String,

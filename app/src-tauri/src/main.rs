@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod acknowledged;
+mod characters;
 mod dialogue;
 mod focus;
 mod hit;
@@ -149,7 +150,8 @@ fn relayout(app: &AppHandle, pos: (i32, i32)) -> ((i32, i32), window_pos::Corner
         y: pos.1,
         ..size
     };
-    let Some((next, moved)) = window_pos::settle(&window, rect, current, |c| {
+    let factor = window_pos::Screen::factor(&window);
+    let Some((next, moved)) = window_pos::settle(&window, rect, current, factor, |c| {
         scale::stage_rect_for(scale, aspect, c, frame)
     }) else {
         return (pos, current);
@@ -330,6 +332,11 @@ fn get_character(state: State<'_, AppState>) -> String {
 }
 
 #[tauri::command]
+fn get_user_characters(state: State<'_, AppState>) -> characters::UserCharacters {
+    characters::user_characters(&state.home)
+}
+
+#[tauri::command]
 fn set_character(state: State<'_, AppState>, id: String) -> Result<(), String> {
     scale::save_character(&state.home, &id).map_err(|e| e.to_string())
 }
@@ -337,8 +344,15 @@ fn set_character(state: State<'_, AppState>, id: String) -> Result<(), String> {
 #[tauri::command]
 fn set_stage_aspect(app: AppHandle, state: State<'_, AppState>, aspect: f64) {
     let aspect = scale::clamp_aspect(aspect);
-    *state.aspect.lock().unwrap_or_else(|e| e.into_inner()) = aspect;
+    let previous = std::mem::replace(
+        &mut *state.aspect.lock().unwrap_or_else(|e| e.into_inner()),
+        aspect,
+    );
     resize(&app, state.scale(), aspect);
+    // フロントエンドは起動のたびに比を知らせてくる。変わっていなければ display.json に触れない。
+    if previous == aspect {
+        return;
+    }
     if let Err(e) = scale::save_aspect(&state.home, aspect) {
         eprintln!("marimo: cannot save stage aspect: {e}");
     }
@@ -489,6 +503,14 @@ fn main() {
         }))
         .plugin(autostart.build())
         .plugin(shortcuts::plugin())
+        .register_asynchronous_uri_scheme_protocol(characters::SCHEME, {
+            let home = home.clone();
+            move |_ctx, request, responder| {
+                let home = home.clone();
+                // 画像の読み込みでウィンドウの処理を待たせない。
+                std::thread::spawn(move || responder.respond(characters::respond(&home, &request)));
+            }
+        })
         .manage(AppState {
             home: home.clone(),
             hits: hits.clone(),
@@ -529,6 +551,7 @@ fn main() {
             get_shortcuts,
             set_shortcuts,
             get_character,
+            get_user_characters,
             set_character,
             set_stage_aspect,
             get_acknowledged,

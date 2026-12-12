@@ -99,6 +99,11 @@ impl MarimoHome {
         self.root.join("dialogue.json")
     }
 
+    /// 利用者が置くキャラクターの素材。`characters/<ID>/manifest.json` の形で置く。
+    pub fn characters_dir(&self) -> PathBuf {
+        self.root.join("characters")
+    }
+
     pub fn display_file(&self) -> PathBuf {
         self.root.join("display.json")
     }

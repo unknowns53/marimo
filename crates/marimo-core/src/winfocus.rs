@@ -375,11 +375,15 @@ mod imp {
         result as usize > 32
     }
 
-    /// エディタの実行ファイルに作業フォルダを一つだけ渡して起動する。シェルは通さない。
-    /// フォルダが絶対パスの既存のディレクトリでなければ何もしない。起動できたかを返す。
-    pub fn open_folder_with(exe: &str, folder: &str) -> bool {
+    /// 記録したエディタのプロセスがまだ動いていれば、その実行ファイルに作業フォルダを一つだけ渡して起動する。
+    /// シェルは通さない。フォルダが絶対パスの既存のディレクトリでなければ何もしない。起動できたかを返す。
+    pub fn open_folder_with(editor: &ProcessRef, folder: &str) -> bool {
         let dir = Path::new(folder);
-        if !dir.is_absolute() || !dir.is_dir() || !Path::new(exe).is_file() {
+        if process_created(editor.pid) != Some(editor.created)
+            || !dir.is_absolute()
+            || !dir.is_dir()
+            || !Path::new(&editor.exe).is_file()
+        {
             return false;
         }
         // 起動したエディタは、既に動いている本体にフォルダを渡して終わることがある。その本体は
@@ -387,7 +391,7 @@ mod imp {
         // (https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-allowsetforegroundwindow)。
         // SAFETY: 引数は値だけである。
         unsafe { AllowSetForegroundWindow(ASFW_ANY) };
-        Command::new(exe).arg(folder).spawn().is_ok()
+        Command::new(&editor.exe).arg(folder).spawn().is_ok()
     }
 }
 

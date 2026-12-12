@@ -8,7 +8,9 @@ use marimo_core::Origin;
 // __CFBundleIdentifier=com.anthropic.claudefordesktop が、フックの環境に入ることを確認してある。
 // Code タブの CLI の環境にある CLAUDE_CODE_HOST_SESSION_ID は、アプリの会話の記録
 // （claude-code-sessions の local_<id>.json）の sessionId と同じ値であることを確認してある。
-pub fn detect(event: &str, codex_originator: Option<&str>) -> Origin {
+// `recorded` は、行が既にあるか。手がかりの取れない環境では行に記録が無いままなので、記録の有無では決めない。
+pub fn detect(event: &str, recorded: bool, codex_originator: Option<&str>) -> Origin {
+    let look = may_have_moved(event) || !recorded;
     let mut origin = Origin {
         bundle_id: var("__CFBundleIdentifier"),
         term_program: var("TERM_PROGRAM"),
@@ -19,16 +21,16 @@ pub fn detect(event: &str, codex_originator: Option<&str>) -> Origin {
     if origin.bundle_id.is_none() && origin.term_program.is_none() {
         origin.term_program = ghostty_clue();
     }
-    if origin.bundle_id.is_none() && may_have_moved(event) {
+    if origin.bundle_id.is_none() && look {
         origin.bundle_id = app_bundle_clue(codex_originator);
     }
-    windows_clues(&mut origin, event);
+    windows_clues(&mut origin, look);
     origin
 }
 
 // 祖先のプロセスやコンソールを調べるのは、環境変数を読むより時間がかかる。起動元が変わりうるのは
-// セッションの開始と --resume の後だけなので、その後に必ず届くイベントでだけ調べ、ほかのイベントでは
-// 保存済みの値を Origin::merge に残させる。
+// セッションの開始と --resume の後だけなので、その後に必ず届くイベントと、行をまだ作っていないときだけ
+// 調べ、ほかのイベントでは保存済みの値を Origin::merge に残させる。行は途中のイベントで初めて作られることもある。
 fn may_have_moved(event: &str) -> bool {
     matches!(event, "SessionStart" | "UserPromptSubmit")
 }
@@ -180,8 +182,8 @@ fn foreground_bundle_id(plist: &str) -> Option<&str> {
 
 // 呼ばれるのは標準入力を読み終えた後で、hook は標準出力に何も書かない。
 #[cfg(windows)]
-fn windows_clues(origin: &mut Origin, event: &str) {
-    if !may_have_moved(event) {
+fn windows_clues(origin: &mut Origin, look: bool) {
+    if !look {
         return;
     }
     let ancestors = marimo_core::winfocus::lineage();
@@ -190,7 +192,7 @@ fn windows_clues(origin: &mut Origin, event: &str) {
 }
 
 #[cfg(not(windows))]
-fn windows_clues(_: &mut Origin, _: &str) {}
+fn windows_clues(_: &mut Origin, _: bool) {}
 
 #[cfg(test)]
 mod tests {

@@ -42,6 +42,7 @@ export class StandingRenderer implements CharacterRenderer {
     this.root.className = "character";
     this.root.style.aspectRatio = `${width} / ${height}`;
     for (const img of [this.base, this.blink, this.fading]) {
+      img.crossOrigin = "anonymous";
       img.alt = "";
       img.draggable = false;
       this.root.append(img);
@@ -147,6 +148,9 @@ export class StandingRenderer implements CharacterRenderer {
 
 async function preload(src: string): Promise<HTMLImageElement | null> {
   const img = new Image();
+  // 利用者のキャラクターは別の origin（marimo-character のスキーム）から読むので、CORS で読まないと
+  // canvas が汚染され、クリックを受け取る形を画素から作れない。表示する img と読み方を揃えてキャッシュを共有する。
+  img.crossOrigin = "anonymous";
   img.src = src;
   try {
     await img.decode();

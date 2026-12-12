@@ -330,9 +330,10 @@ fn is_marimo_claude_handler(handler: &Value) -> bool {
     };
     match handler.get("args") {
         Some(args) => args == &json!(HOOK_ARGS) && is_marimo_program(command),
-        None => command.strip_suffix(" hook").is_some_and(|program| {
-            is_marimo_program(&unquote_single_word(program).unwrap_or_else(|| program.to_owned()))
-        }),
+        None => command
+            .strip_suffix(" hook")
+            .and_then(program_word)
+            .is_some_and(|program| is_marimo_program(&program)),
     }
 }
 
@@ -622,7 +623,17 @@ fn is_marimo_handler(handler: &Value, sub: &str) -> bool {
     else {
         return false;
     };
-    is_marimo_program(&unquote_single_word(program).unwrap_or_else(|| program.to_owned()))
+    program_word(program).is_some_and(|program| is_marimo_program(&program))
+}
+
+// コマンドの実行ファイルの部分が一語のときだけ、引用を解いたその語を返す。前に別のコマンドや変数の代入が
+// 付いた形（env X=1 <path> や、利用者のラッパー）は利用者のものなので、marimo とみなさない。
+// Windows では hook_command が \ を含むパスを引用せずに書くので、引用の無い語の \ は逃がしの文字として読まない。
+fn program_word(program: &str) -> Option<String> {
+    unquote_single_word(program).or_else(|| {
+        (!program.contains(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '<' | '>')))
+            .then(|| program.to_owned())
+    })
 }
 
 /// marimo が agy の hooks.json に足す、名前付きのフックの名前。
@@ -1143,7 +1154,6 @@ mod tests {
     fn recognizes_marimo_commands_by_file_name() {
         for c in [
             "'/Users/a b/.marimo/bin/marimo-hook' hook",
-            "/Users/a b/.marimo/bin/marimo-hook hook",
             "/other/marimo-hook hook",
             "'C:/Users/a b/.marimo/bin/marimo-hook.exe' hook",
         ] {
@@ -1161,6 +1171,8 @@ mod tests {
             "/x/marimo-hook  hook",
             "'/x y/marimo-hook'-backup hook",
             "/x y/marimo-hook-backup hook",
+            "/Users/a b/.marimo/bin/marimo-hook hook",
+            "env MARIMO_HOME=/tmp/t /x/marimo-hook hook",
         ] {
             assert!(!is_marimo_claude_handler(&shell_form(c)), "{c}");
         }

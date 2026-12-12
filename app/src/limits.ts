@@ -136,7 +136,7 @@ export function limitLine(
   if (groups.length === 0) return null;
   return {
     groups,
-    marked: codex != null || antigravity != null,
+    marked: groups.some((g) => g.provider !== "claude"),
   };
 }
 

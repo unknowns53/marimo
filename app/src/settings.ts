@@ -8,7 +8,15 @@ import {
   translateDocument,
   type LanguageState,
 } from "./i18n";
-import { PANEL_OPACITY_MAX, PANEL_OPACITY_MIN, PANEL_SCALE_MAX, PANEL_SCALE_MIN, TINT_MAX, TINT_MIN } from "./panelModel";
+import {
+  PANEL_OPACITY_MAX,
+  PANEL_OPACITY_MIN,
+  PANEL_SCALE_MAX,
+  PANEL_SCALE_MIN,
+  TINT_MAX,
+  TINT_MIN,
+  type PanelDisplay,
+} from "./panelModel";
 import { SCALE_MAX, SCALE_MIN } from "./scale";
 import {
   bubbleSecondsLabel,
@@ -96,6 +104,19 @@ function request(r: SettingsRequest): void {
   void emitTo(MAIN_WINDOW, SETTINGS_REQUEST_EVENT, r).catch((e) => console.error("settings request", e));
 }
 
+// 背景の不透明度と色の濃さは、動かしている間は見た目だけを変えている。動かし終えたら今の値を保存させ、手元の状態も
+// 先に合わせておく。合わせないと、保存した値が届くまでの描き直しでつまみが前の値へ戻る。離したときと change の
+// 両方から呼ばれるので、手元の状態と同じ値なら保存を求めない。
+function commitPreview(input: HTMLInputElement): void {
+  if (!state) return;
+  const r = requestFor({ name: input.name, value: input.value, checked: false }, "change");
+  if (r?.kind !== "display") return;
+  const display = state.display;
+  if (Object.entries(r.patch).every(([k, v]) => display[k as keyof PanelDisplay] === v)) return;
+  request(r);
+  state = { ...state, display: { ...display, ...r.patch } };
+}
+
 function render(next: SettingsState): void {
   state = next;
   fillSelect(
@@ -165,6 +186,10 @@ function bindForm(): void {
       const target = e.target;
       if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return;
       if (target.type === "range") showRangeValues();
+      if (phase === "change" && target instanceof HTMLInputElement && previewInputs.includes(target)) {
+        commitPreview(target);
+        return;
+      }
       const r = requestFor(
         { name: target.name, value: target.value, checked: target instanceof HTMLInputElement && target.checked },
         phase,
@@ -175,21 +200,16 @@ function bindForm(): void {
   for (const input of [...previewInputs, scaleInput, panelScaleInput]) {
     input.addEventListener("pointerdown", () => dragging.add(input.name));
   }
-  document.addEventListener("pointerup", () => {
+  const release = (): void => {
     if (dragging.size === 0) return;
-    // 背景の不透明度と色の濃さは、動かしている間は見た目だけを変えている。離したときに今の値を保存させ、手元の状態も
-    // 先に合わせておく。合わせないと、保存した値が届くまでの描き直しでつまみが前の値へ戻る。
-    for (const input of previewInputs) {
-      if (!dragging.has(input.name) || !state) continue;
-      const r = requestFor({ name: input.name, value: input.value, checked: false }, "change");
-      if (r?.kind === "display") {
-        request(r);
-        state = { ...state, display: { ...state.display, ...r.patch } };
-      }
-    }
+    for (const input of previewInputs) if (dragging.has(input.name)) commitPreview(input);
     dragging.clear();
     if (state) render(state);
-  });
+  };
+  // ウィンドウの外で離したときや、つまみの操作が取り消されたときは pointerup が届かないことがある。
+  document.addEventListener("pointerup", release);
+  window.addEventListener("pointercancel", release);
+  window.addEventListener("blur", release);
   resetPositionButton.addEventListener("click", () => {
     void invoke("reset_window_position").catch((e) => console.error("reset position", e));
   });
@@ -438,7 +458,10 @@ async function start(): Promise<void> {
   bindUpdate();
   await listen<SettingsState>(SETTINGS_STATE_EVENT, (e) => render(e.payload));
   await listen<UpdateProgress>(UPDATE_PROGRESS_EVENT, (e) => showStatus(e.payload.message));
-  await listen<UpdateStatus>(UPDATE_STATUS_EVENT, (e) => renderUpdate(e.payload));
+  // 更新を始めた後は、裏の定期の確認が届いても更新のボタンを差し替えない。
+  await listen<UpdateStatus>(UPDATE_STATUS_EVENT, (e) => {
+    if (!installing) renderUpdate(e.payload);
+  });
   await listen<UsageStatus>(USAGE_STATUS_EVENT, (e) => {
     usageStatus = e.payload;
     renderUsageStatus();

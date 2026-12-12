@@ -275,14 +275,19 @@ pub fn spawn_claude(app: AppHandle, home: MarimoHome, refresh: Arc<UsageRefresh>
                 refresh_error = error;
             }
             let modified = std::fs::metadata(&config).and_then(|m| m.modified()).ok();
+            // 読めない、構文解析できない、保存できないときは seen を進めず、次の周回で読み直す。Claude Code が
+            // 書いている途中の JSON や、Windows で一時的に開けなかったファイルで、その更新を取りこぼさない。
             if modified.is_some() && (modified != seen || ran_refresh) {
-                seen = modified;
-                let limits = store::read_file(&config)
+                let parsed = store::read_file(&config)
                     .ok()
-                    .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
-                    .and_then(|config| store::rate_limits_from_claude_config(&config));
-                if let Some(Err(e)) = limits.map(|l| store::write_rate_limits_if_newer(&home, &l)) {
-                    eprintln!("marimo: cannot save Claude rate limits: {e}");
+                    .and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+                if let Some(parsed) = parsed {
+                    match store::rate_limits_from_claude_config(&parsed)
+                        .map(|l| store::write_rate_limits_if_newer(&home, &l))
+                    {
+                        Some(Err(e)) => eprintln!("marimo: cannot save Claude rate limits: {e}"),
+                        _ => seen = modified,
+                    }
                 }
             }
             if ran_refresh {
@@ -359,7 +364,7 @@ fn refresh_claude(program: &Path, cwd: &Path) -> Result<(), String> {
 /// `agy -p /usage` は会話を作らず、モデルへのリクエストも送らずに、利用制限の残りを返す。
 /// agy は起動のたびに自分のログのフォルダへ新しいファイルを作るので、上書きされる一つのファイルへ向ける。
 fn read_antigravity(program: &Path, home: &MarimoHome) -> Result<Value, String> {
-    let _ = std::fs::create_dir_all(home.logs_dir());
+    let _ = store::create_private_dir_all(&home.logs_dir());
     let mut command = Command::new(program);
     command
         .args(["-p", "/usage", "--output-format", "json", "--log-file"])
