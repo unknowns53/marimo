@@ -81,6 +81,36 @@ pub fn read_rollout_tail(path: &Path, now_ms: u64) -> io::Result<RolloutTail> {
     })
 }
 
+/// 承認を求める操作を、利用者ではなく自動レビュー（approvals_reviewer が auto_review）が判断するかを、
+/// rollout の最後の turn_context から読む。Codex は自動レビューへ回す承認でも、その前に PermissionRequest の
+/// フックを呼ぶ（codex-cli 0.177 で、PermissionRequest の直後に自動レビューの会話が始まり、数秒で終わると
+/// ツールが動くことを確認した）。turn_context はターンごとに書かれ、その時点の会話全体の設定を持つので、
+/// アプリやツールごとの上書きと、自動レビューから利用者へ回した承認は見分けられない。
+pub fn reviewed_automatically(path: &Path) -> bool {
+    #[derive(Deserialize)]
+    struct Context {
+        #[serde(rename = "type")]
+        kind: String,
+        payload: ContextPayload,
+    }
+    #[derive(Deserialize)]
+    struct ContextPayload {
+        approvals_reviewer: Option<String>,
+    }
+    let reviewer = search_tail(path, |buf, head| {
+        let reviewer = complete_lines(buf, head)
+            .into_iter()
+            .rev()
+            .filter(|l| contains(l, b"\"turn_context\""))
+            .filter_map(|l| serde_json::from_slice::<Context>(l).ok())
+            .find(|c| c.kind == "turn_context")
+            .map(|c| c.payload.approvals_reviewer);
+        let found = reviewer.is_some();
+        (reviewer.flatten(), found)
+    });
+    matches!(reviewer.ok().flatten().as_deref(), Some("auto_review"))
+}
+
 fn scan(buf: &[u8], starts_at_file_head: bool, now_ms: u64) -> RolloutTail {
     let mut tail = RolloutTail::default();
     let token_counts = complete_lines(buf, starts_at_file_head)
@@ -403,6 +433,35 @@ mod tests {
         );
         assert_eq!(thread_name(dir.path(), "t3"), None);
         assert_eq!(thread_name(&dir.path().join("missing"), "t1"), None);
+    }
+
+    #[test]
+    fn reviewed_automatically_reads_the_last_turn_context() {
+        let context = |reviewer: Option<&str>| {
+            json!({"timestamp": "2026-12-12T06:16:45.000Z", "type": "turn_context",
+                   "payload": {"turn_id": "u1", "approval_policy": "on-request",
+                               "approvals_reviewer": reviewer}})
+            .to_string()
+        };
+        let event = json!({"timestamp": "2026-12-12T06:16:46.000Z", "type": "event_msg",
+                           "payload": {"type": "task_started"}})
+        .to_string();
+        let cases = [
+            (vec![context(Some("auto_review")), event.clone()], true),
+            (
+                vec![context(Some("auto_review")), context(Some("user"))],
+                false,
+            ),
+            (vec![context(None)], false),
+            (vec![event], false),
+        ];
+        for (i, (lines, want)) in cases.iter().enumerate() {
+            assert_eq!(
+                reviewed_automatically(write(lines).path()),
+                *want,
+                "case {i}"
+            );
+        }
     }
 
     #[test]

@@ -152,6 +152,12 @@ fn hook(provider: Provider) -> Result<(), String> {
     let mut parsed: HookInput =
         serde_json::from_slice(&input).map_err(|e| format!("invalid hook input: {e}"))?;
     parsed.provider = provider;
+    parsed.reviewed_automatically = provider == Provider::Codex
+        && parsed.hook_event_name == "PermissionRequest"
+        && parsed
+            .transcript_path
+            .as_deref()
+            .is_some_and(|p| codex::reviewed_automatically(std::path::Path::new(p)));
     // 会話ログが読めなくても、状態の更新は続ける。
     let log = parsed
         .transcript_path
