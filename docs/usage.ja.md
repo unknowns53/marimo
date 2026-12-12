@@ -222,7 +222,7 @@ marimo は、起動の 3 秒後と、その後 1 日ごとに、GitHub に新し
 | セッションの動作場所 | 移動の方法 |
 | --- | --- |
 | Terminal.app、iTerm2 | TTY（ターミナルの装置名）が一致するタブを AppleScript で検索して前面に表示します |
-| Ghostty | フックが記録した TTY が一致するタブを AppleScript で検索して前面に表示します。TTY で見つからないときや、TTY を返さない古い Ghostty では、会話のタイトルがターミナルのタイトルと一致するタブを検索し、それでも見つからなければ、作業フォルダが一致するタブが一つのときにそれを選択します。Claude Code の background session も、Ghostty から始めたものはここに該当します。Antigravity の agy の会話もここで確認しています |
+| Ghostty | フックが記録した TTY が一致するタブを AppleScript で検索して前面に表示します。TTY で見つからないときや、TTY を返さない古い Ghostty では、会話のタイトルがターミナルのタイトルと一致するタブを検索し、それでも見つからなければ、作業フォルダが一致するタブが一つのときにそれを選択します。Claude Code の background session も、Ghostty から始めたものはここに該当します。Codex CLI は複数の画面が共有する app-server の中で会話を動かすため、フックは TTY を記録できず、これも該当します。Codex はターミナルのタイトルを、会話のタイトルに ` | ` とプロジェクトの名前を続けたものにするため、タイトルがそのように始まるタブも選択します。Antigravity の agy の会話もここで確認しています |
 | VS Code の統合ターミナル | 作業フォルダを開いているウィンドウを前面に表示します。VS Code から派生したエディタでは、記録したアプリを開きます |
 | デスクトップアプリの Code タブ | `claude://code/continue?session=<会話の id>` の URL でアプリを開き、その会話の画面へ移動します。会話の id はフックが記録した `CLAUDE_CODE_HOST_SESSION_ID` です。会話がアーカイブされているなどで開けないときは、Code タブの最初の画面が表示されます |
 | ChatGPT のデスクトップアプリの Codex | `codex://threads/<会話の id>` の URL でアプリを開き、その会話の画面へ移動します |

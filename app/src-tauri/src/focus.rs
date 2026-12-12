@@ -447,6 +447,7 @@ end run
 // 版ではこの照合を飛ばす。tty が一致するものがあればそれを選ぶ。agy のように端末のタイトルを固定の名前に
 // するツールを、同じ作業フォルダのほかのターミナルと見分けるためである。Claude Code は端末のタイトルを、状態を表す一文字と
 // 空白に続けて会話のタイトルにするので、先頭の一語を除いた残りがタイトルと一致するものを先に探す。
+// Codex の端末の画面は、その後ろに「 | 」とプロジェクトの名前を続けるので、タイトルと「 | 」で始まるものも選ぶ。
 // タイトルで見つからなければ、作業フォルダが一致するターミナルが一つだけのときにそれを選ぶ。
 const GHOSTTY_SCRIPT: &str = r#"
 on run argv
@@ -471,7 +472,8 @@ on run argv
         set n to name of t
         set bare to n
         if n contains " " then set bare to text ((offset of " " in n) + 1) thru -1 of n
-        if n is wanted or bare is wanted then
+        set tagged to wanted & " | "
+        if n is wanted or bare is wanted or n starts with tagged or bare starts with tagged then
           focus t
           activate
           return "ok"
