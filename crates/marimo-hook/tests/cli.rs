@@ -256,6 +256,23 @@ fn codex_hook_tracks_state_context_title_and_rate_limits() {
         "transcript_path": null, "reason": "exit"}),
     );
     assert_eq!(codex_session()["status"], "done");
+
+    // 画像生成の画像で turn_context が rollout の読む範囲から外れても、ターンの始めに読んだ自動レビューの
+    // 設定で、承認を求められても作業中のままにする。
+    let turn_context = json!({"timestamp": "2026-09-27T00:03:00.000Z", "type": "turn_context",
+        "payload": {"turn_id": "u3", "approvals_reviewer": "auto_review"}});
+    std::fs::write(&rollout, format!("{meta}\n{token_count}\n{turn_context}\n")).unwrap();
+    send(event(
+        "UserPromptSubmit",
+        json!({"turn_id": "u3", "prompt": "draw"}),
+    ));
+    std::fs::write(&rollout, format!("{meta}\n{token_count}\n")).unwrap();
+    send(event(
+        "PermissionRequest",
+        json!({"turn_id": "u3", "tool_name": "Bash",
+        "tool_input": {"command": "node render.mjs"}}),
+    ));
+    assert_eq!(codex_session()["status"], "working");
 }
 
 #[test]
