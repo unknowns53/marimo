@@ -8,7 +8,7 @@ use marimo_core::Origin;
 // __CFBundleIdentifier=com.anthropic.claudefordesktop が、フックの環境に入ることを確認してある。
 // Code タブの CLI の環境にある CLAUDE_CODE_HOST_SESSION_ID は、アプリの会話の記録
 // （claude-code-sessions の local_<id>.json）の sessionId と同じ値であることを確認してある。
-// `recorded` は、行にもう起動元の手がかりがあるか。
+// `recorded` は、行が既にあるか。手がかりの取れない環境では行に記録が無いままなので、記録の有無では決めない。
 pub fn detect(event: &str, recorded: bool, codex_originator: Option<&str>) -> Origin {
     let look = may_have_moved(event) || !recorded;
     let mut origin = Origin {
@@ -29,7 +29,7 @@ pub fn detect(event: &str, recorded: bool, codex_originator: Option<&str>) -> Or
 }
 
 // 祖先のプロセスやコンソールを調べるのは、環境変数を読むより時間がかかる。起動元が変わりうるのは
-// セッションの開始と --resume の後だけなので、その後に必ず届くイベントと、行にまだ手がかりが無いときだけ
+// セッションの開始と --resume の後だけなので、その後に必ず届くイベントと、行をまだ作っていないときだけ
 // 調べ、ほかのイベントでは保存済みの値を Origin::merge に残させる。行は途中のイベントで初めて作られることもある。
 fn may_have_moved(event: &str) -> bool {
     matches!(event, "SessionStart" | "UserPromptSubmit")

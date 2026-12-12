@@ -680,7 +680,7 @@ agy のフック（`install` が `~/.gemini/config/hooks.json` に登録する�
 
 ### 起動元のアプリの見分け方
 
-macOS のフックは、どのアプリから起動されたかを環境変数 `__CFBundleIdentifier` で取得します。Codex のデスクトップアプリから動作するセッションのように、この変数が無いときは、セッションの開始時とプロンプトの送信時、およびセッションにまだ記録が無いときに、フックの祖先のプロセスを近い順にたどります。アプリの中にある実行ファイルが見つかれば、それを含む一番外側のアプリの `Info.plist` から bundle id を読んで記録します。Claude Code の CLI を含む claude.app のように、前面に表示できないアプリ（`Info.plist` に `LSBackgroundOnly` を持つもの）は飛ばして、その先の祖先を検索します。それでもアプリが分からない Codex のセッションでは、rollout の先頭の `session_meta` にある `originator` が `Codex Desktop` なら、Codex のデスクトップアプリ（`com.openai.codex`）から始めた会話として記録します。この値は Codex の文書に無く、ローカルの rollout で確認したものです。
+macOS のフックは、どのアプリから起動されたかを環境変数 `__CFBundleIdentifier` で取得します。Codex のデスクトップアプリから動作するセッションのように、この変数が無いときは、セッションの開始時とプロンプトの送信時、およびセッションの状態ファイルを作るときに、フックの祖先のプロセスを近い順にたどります。アプリの中にある実行ファイルが見つかれば、それを含む一番外側のアプリの `Info.plist` から bundle id を読んで記録します。Claude Code の CLI を含む claude.app のように、前面に表示できないアプリ（`Info.plist` に `LSBackgroundOnly` を持つもの）は飛ばして、その先の祖先を検索します。それでもアプリが分からない Codex のセッションでは、rollout の先頭の `session_meta` にある `originator` が `Codex Desktop` なら、Codex のデスクトップアプリ（`com.openai.codex`）から始めた会話として記録します。この値は Codex の文書に無く、ローカルの rollout で確認したものです。
 
 デスクトップアプリの Code タブから動作する Claude Code の CLI の環境には、`CLAUDE_CODE_HOST_SESSION_ID` が入っています。値は `local_` で始まるアプリの中の会話の id で、アプリが `~/Library/Application Support/Claude/claude-code-sessions` に置く会話の記録の `sessionId` と同じであることを確認しています。フックはこれを `desktop_session` として記録し、パネルのセッションを押したときに `claude://code/continue?session=` に渡します。この変数も Claude Code の文書に無いため、値が無いか形が異なるとき（`local_` に英数字とハイフンが 64 文字までのもの以外）は、アプリを前面に表示するのみにします。
 

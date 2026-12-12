@@ -188,7 +188,7 @@ fn hook(provider: Provider) -> Result<(), String> {
         origin: parsed.subagent().is_none().then(|| {
             origin::detect(
                 &parsed.hook_event_name,
-                current.as_ref().is_some_and(|c| c.origin.is_some()),
+                current.is_some(),
                 meta.as_ref().map(|m| m.originator.as_str()),
             )
         }),
@@ -342,13 +342,8 @@ fn antigravity_hook(event: Option<&str>) -> Result<(), String> {
                     antigravity::title(std::path::Path::new(dir), &raw.conversation_id)
                 });
             store::HookExtras {
-                origin: top.then(|| {
-                    origin::detect(
-                        &parsed.hook_event_name,
-                        current.as_ref().is_some_and(|c| c.origin.is_some()),
-                        None,
-                    )
-                }),
+                origin: top
+                    .then(|| origin::detect(&parsed.hook_event_name, current.is_some(), None)),
                 title,
                 host: top
                     .then(|| host(&parsed.hook_event_name, current.as_ref()))
