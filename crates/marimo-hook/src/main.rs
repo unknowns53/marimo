@@ -152,12 +152,18 @@ fn hook(provider: Provider) -> Result<(), String> {
     let mut parsed: HookInput =
         serde_json::from_slice(&input).map_err(|e| format!("invalid hook input: {e}"))?;
     parsed.provider = provider;
-    parsed.reviewed_automatically = provider == Provider::Codex
-        && parsed.hook_event_name == "PermissionRequest"
-        && parsed
-            .transcript_path
-            .as_deref()
-            .is_some_and(|p| codex::reviewed_automatically(std::path::Path::new(p)));
+    // turn_context はターンの始めに UserPromptSubmit のフックより先に書かれるので、そこで読めば末尾の近くにある。
+    let auto_review = parsed
+        .transcript_path
+        .as_deref()
+        .filter(|_| {
+            provider == Provider::Codex
+                && matches!(
+                    parsed.hook_event_name.as_str(),
+                    "UserPromptSubmit" | "PermissionRequest"
+                )
+        })
+        .and_then(|p| codex::auto_review(std::path::Path::new(p)));
     // 会話ログが読めなくても、状態の更新は続ける。
     let log = parsed
         .transcript_path
@@ -182,6 +188,10 @@ fn hook(provider: Provider) -> Result<(), String> {
         .and_then(|p| codex::session_meta(std::path::Path::new(p)));
     let home = home()?;
     let current = store::read_session(&home, provider, &parsed.session_id);
+    parsed.reviewed_automatically = parsed.hook_event_name == "PermissionRequest"
+        && auto_review
+            .or_else(|| current.as_ref().and_then(|c| c.auto_review))
+            .unwrap_or(false);
     // サブエージェントのフックで親の行を書くのは承認待ちの出入りだけなので、起動元の手がかりは
     // 親の会話のフックからだけ取る。
     let extras = store::HookExtras {
@@ -201,6 +211,7 @@ fn hook(provider: Provider) -> Result<(), String> {
         // 読めない会話には行を作らない。ただし SessionEnd は transcript_path を持たずに届き、rollout ができる前に
         // 届くフックもあるので、手で始めたと分かって既に作った行は残す。
         only_existing: provider == Provider::Codex && meta.is_none(),
+        auto_review,
         ..store::HookExtras::default()
     };
     let side_chat = meta.as_ref().and_then(|m| m.side_chat_of());

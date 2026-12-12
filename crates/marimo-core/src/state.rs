@@ -328,6 +328,10 @@ pub struct SessionState {
     /// それを見分けるのに使う。Antigravity では、会話の DB の場所を求めるのに使う。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transcript_path: Option<String>,
+    /// Codex の承認を自動レビューが判断するか。rollout の turn_context を読めたときの値を覚えておき、
+    /// PermissionRequest のときに turn_context が読む範囲の外にあれば、この値で判断する。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_review: Option<bool>,
     /// 親の会話だけで決まる状態。status、activity、status_reason は、これに動いているサブエージェントを
     /// 重ねて表示用に組み立てた値である。サブエージェントのフックは親と同じ session_id で届くので、
     /// 分けて持たないと親が終えた後もサブエージェントのイベントで作業中へ戻ってしまう。
@@ -379,6 +383,7 @@ impl SessionState {
             origin: None,
             host: None,
             transcript_path: None,
+            auto_review: None,
             own_status: None,
             own_activity: None,
             own_status_reason: None,

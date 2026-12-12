@@ -82,11 +82,12 @@ pub fn read_rollout_tail(path: &Path, now_ms: u64) -> io::Result<RolloutTail> {
 }
 
 /// 承認を求める操作を、利用者ではなく自動レビュー（approvals_reviewer が auto_review）が判断するかを、
-/// rollout の最後の turn_context から読む。Codex は自動レビューへ回す承認でも、その前に PermissionRequest の
+/// rollout の最後の turn_context から読む。読む範囲に turn_context が無ければ None を返す。画像生成の画像は
+/// rollout に埋め込まれるので、ターンの途中では turn_context が末尾から数 MB 離れることがある。Codex は自動レビューへ回す承認でも、その前に PermissionRequest の
 /// フックを呼ぶ（codex-cli 0.177 で、PermissionRequest の直後に自動レビューの会話が始まり、数秒で終わると
 /// ツールが動くことを確認した）。turn_context はターンごとに書かれ、その時点の会話全体の設定を持つので、
 /// アプリやツールごとの上書きと、自動レビューから利用者へ回した承認は見分けられない。
-pub fn reviewed_automatically(path: &Path) -> bool {
+pub fn auto_review(path: &Path) -> Option<bool> {
     #[derive(Deserialize)]
     struct Context {
         #[serde(rename = "type")]
@@ -106,9 +107,9 @@ pub fn reviewed_automatically(path: &Path) -> bool {
             .find(|c| c.kind == "turn_context")
             .map(|c| c.payload.approvals_reviewer);
         let found = reviewer.is_some();
-        (reviewer.flatten(), found)
+        (reviewer.map(|r| r.as_deref() == Some("auto_review")), found)
     });
-    matches!(reviewer.ok().flatten().as_deref(), Some("auto_review"))
+    reviewer.ok().flatten()
 }
 
 fn scan(buf: &[u8], starts_at_file_head: bool, now_ms: u64) -> RolloutTail {
@@ -451,7 +452,7 @@ mod tests {
     }
 
     #[test]
-    fn reviewed_automatically_reads_the_last_turn_context() {
+    fn auto_review_reads_the_last_turn_context() {
         let context = |reviewer: Option<&str>| {
             json!({"timestamp": "2026-12-12T06:16:45.000Z", "type": "turn_context",
                    "payload": {"turn_id": "u1", "approval_policy": "on-request",
@@ -462,20 +463,19 @@ mod tests {
                            "payload": {"type": "task_started"}})
         .to_string();
         let cases = [
-            (vec![context(Some("auto_review")), event.clone()], true),
+            (
+                vec![context(Some("auto_review")), event.clone()],
+                Some(true),
+            ),
             (
                 vec![context(Some("auto_review")), context(Some("user"))],
-                false,
+                Some(false),
             ),
-            (vec![context(None)], false),
-            (vec![event], false),
+            (vec![context(None)], Some(false)),
+            (vec![event], None),
         ];
         for (i, (lines, want)) in cases.iter().enumerate() {
-            assert_eq!(
-                reviewed_automatically(write(lines).path()),
-                *want,
-                "case {i}"
-            );
+            assert_eq!(auto_review(write(lines).path()), *want, "case {i}");
         }
     }
 
