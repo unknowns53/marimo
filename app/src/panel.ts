@@ -376,11 +376,17 @@ function renderLimits(container: HTMLElement, line: LimitLine, icons: AppIcons, 
     }
     values.append(group);
   }
-  const settings = el("button", "limit-settings");
-  settings.type = "button";
+  // 歯車のボタンは作り直さない。押している途中で DOM から外れると click が届かず、hover の印も消える。
+  const oldValues = container.querySelector(".limit-values");
+  let settings = container.querySelector<HTMLButtonElement>(".limit-settings");
+  if (oldValues && settings) oldValues.replaceWith(values);
+  else {
+    settings = el("button", "limit-settings");
+    settings.type = "button";
+    settings.innerHTML = GEAR_SVG;
+    container.replaceChildren(values, settings);
+  }
   settings.dataset.tip = t("設定…", "Settings…");
-  settings.innerHTML = GEAR_SVG;
-  container.replaceChildren(values, settings);
   container.classList.toggle("stale", allStale);
 }
 

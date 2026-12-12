@@ -283,7 +283,16 @@ impl Work {
             .map_or(0, |d| d.as_nanos());
         let path =
             std::env::temp_dir().join(format!("marimo-update-{}-{nanos}", std::process::id()));
-        fs::create_dir(&path).map_err(|e| {
+        // TMPDIR が共有の /tmp のとき、ほかの利用者が実行前の補助スクリプトを書き換えられないよう、本人だけが入れる
+        // フォルダにする。recursive にしないので、既にあるフォルダは使わずに失敗する。
+        #[cfg(unix)]
+        let created = {
+            use std::os::unix::fs::DirBuilderExt;
+            fs::DirBuilder::new().mode(0o700).create(&path)
+        };
+        #[cfg(not(unix))]
+        let created = fs::create_dir(&path);
+        created.map_err(|e| {
             lang.pick(
                 format!("一時フォルダを作れませんでした（{e}）。"),
                 format!("Could not create a temporary folder ({e})."),
@@ -1095,6 +1104,12 @@ app_old="$(dirname "$app_dest")/.$(basename "$app_dest").old"
 running_pattern="$app_dest/Contents/MacOS/"
 relaunched=0
 
+# 配置先のパスには正規表現の記号が入りうるので、pgrep -f の正規表現ではなく固定文字列で照合する。
+# 引数の列ではなく実行ファイルのパス（comm）を見るのは、照合する grep 自身の引数に一致させないため。
+running() {
+  ps -axo comm= | grep -F -q -- "$running_pattern"
+}
+
 launch() {
   open "$app_dest"
   relaunched=1
@@ -1102,7 +1117,7 @@ launch() {
 
 # 途中で想定外に止まっても、アプリが終了したままにならないよう、まだ起動し直していなければ起動する。
 cleanup() {
-  if [[ $relaunched -eq 0 ]] && ! pgrep -f "$running_pattern" >/dev/null; then
+  if [[ $relaunched -eq 0 ]] && ! running; then
     open "$app_dest"
   fi
   rm -rf "$work"
@@ -1126,14 +1141,14 @@ for _ in $(seq 1 60); do
   sleep 0.5
 done
 
-if pgrep -f "$running_pattern" >/dev/null; then
+if running; then
   say "{{quitting}}"
   osascript -e "tell application id \"$bundle_id\" to quit" >/dev/null 2>&1 || true
   for _ in $(seq 1 20); do
-    pgrep -f "$running_pattern" >/dev/null || break
+    running || break
     sleep 0.5
   done
-  if pgrep -f "$running_pattern" >/dev/null; then
+  if running; then
     fail "{{mac_not_quit}}"
   fi
 fi

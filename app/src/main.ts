@@ -309,10 +309,18 @@ function selectTraySession(key: string): void {
   if (session) selectSession(session);
 }
 
-// グローバルショートカットが Rust 側でフォーカス移動したあと、既読と吹き出しの更新だけを揃える。
+// グローバルショートカットが Rust 側でフォーカス移動したあと、既読と吹き出しの更新だけを揃える。key は triggerKey で、
+// 完了とエラーなら Rust が既に既読へ加えて保存している。ここで持つスナップショットが古くて同じトリガーの行が
+// 無くても加えておく。加えないと、次に set_acknowledged で送る集合から落ちて、Rust の既読を取り消す。
 function markShortcutSessionRead(key: string): void {
-  const session = shown?.sessions.find((s) => sessionKey(s) === key);
-  if (session) markRead(session);
+  const session = shown?.sessions.find((s) => triggerKey(s) === key);
+  if (session) {
+    markRead(session);
+    return;
+  }
+  acknowledged.add(key);
+  if (bubbleModel.view?.key === key) bubbleModel.dismiss();
+  refreshAcknowledged();
 }
 
 // 承認待ちは、解決するまで残す行なので対象にしない。
@@ -388,6 +396,9 @@ async function showCharacter(id: string): Promise<"shown" | "failed" | "supersed
   defaultDialogue = nextDialogue;
   if (shown) renderer.update(rendererInput(shown));
   await reloadDialogue();
+  // セリフを読む間に後の依頼が別のキャラクターを出し終えていれば、保存もそちらに任せる。後の依頼がまだ読み込み中か
+  // 失敗したときは、今出ているこのキャラクターを保存させる。
+  if (superseded() && characterId !== id) return "superseded";
   hits.schedule();
   return "shown";
 }
@@ -433,9 +444,8 @@ function setPanelDisplay(display: PanelDisplay): void {
   void invoke("set_panel_display", { display }).catch((e) => console.error("panel display", e));
 }
 
-function setBubbleSettings(next: BubbleSettings): void {
+function applyBubbleSettings(next: BubbleSettings): void {
   bubbleSettings = next;
-  void invoke("set_bubble_settings", { settings: next }).catch((e) => console.error("bubble settings", e));
   if (shown) bubbleModel.update(shown, dialogue);
   showSpeech();
   publishSettings();
@@ -523,15 +533,36 @@ async function handleSettingsRequest(request: SettingsRequest): Promise<void> {
     case "sync":
       await readAutostart();
       break;
-    case "display":
-      setPanelDisplay({ ...panelDisplay, ...request.patch });
+    case "display": {
+      const previous = panelDisplay;
+      const display = { ...previous, ...request.patch };
+      applyPanelDisplay(display);
+      try {
+        await invoke("set_panel_display", { display });
+      } catch (e) {
+        // 保存を待つ間に次の変更が反映されていれば、そちらを残す。
+        if (panelDisplay === display) applyPanelDisplay(previous);
+        failedSetting(t("表示の設定", "the display settings"), e);
+        publishSettings();
+      }
       return;
+    }
     case "display-preview":
       applyPanelLook({ ...panelDisplay, ...request.patch });
       return;
-    case "bubble":
-      setBubbleSettings({ ...bubbleSettings, ...request.patch });
+    case "bubble": {
+      const previous = bubbleSettings;
+      const next = { ...previous, ...request.patch };
+      applyBubbleSettings(next);
+      try {
+        await invoke("set_bubble_settings", { settings: next });
+      } catch (e) {
+        if (bubbleSettings === next) applyBubbleSettings(previous);
+        failedSetting(t("吹き出しの設定", "the bubble settings"), e);
+        publishSettings();
+      }
       return;
+    }
     case "character":
       await switchCharacter(request.id).catch((e) => failedSetting(t("キャラクター", "the character"), e));
       break;
@@ -867,9 +898,12 @@ async function start(): Promise<void> {
   await listen<Snapshot>("snapshot", (e) => queueSnapshot(e.payload));
   queueSnapshot(await invoke<Snapshot>("get_snapshot"));
   window.setInterval(redrawPanel, PANEL_REFRESH_MS);
-  void syncTrayStats();
+  // 作業中のセッションの区間は今まで続くものとして数えるので、最初のスナップショットを反映してから集計する。
+  void applying.then(() => {
+    void syncTrayStats();
+    syncActiveDays();
+  });
   window.setInterval(() => void syncTrayStats(), TRAY_STATS_MS);
-  syncActiveDays();
   window.setInterval(syncActiveDays, ACTIVE_DAYS_MS);
   holdRowsWhilePressed(panelElements.rows, redrawPanel);
   // 倍率の変更や行の増減で形が変わったら、クリックを受け取る領域を送り直す。

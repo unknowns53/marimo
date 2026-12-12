@@ -102,8 +102,9 @@ pub fn spawn_antigravity_steps(home: MarimoHome) {
 // そこで、agy が WAL で開いている印の -wal のファイルがあるときだけ開く。agy が動いていない会話の DB も、
 // このファイルが無いので開かない。
 // 一つの応答で複数のツールを呼ぶと、承認を待つ step の後ろに順番を待つ step が並びうるので、最後のモデルの応答
-// （step_type が 15 の PLANNER_RESPONSE）より後の step のうち、承認を待つ（status が 9 の）ものを先に選ぶ。
-// 前のターンで承認を待ったまま agy が終わった step は、この範囲に入らない。
+// （step_type が 15 の PLANNER_RESPONSE）と利用者の入力（step_type が 14 の USER_INPUT）のうち新しい方から後の
+// step のうち、承認を待つ（status が 9 の）ものを先に選ぶ。前のターンで承認を待ったまま agy が終わった step は、
+// 新しいターンの最初の応答が書かれる前でも、この範囲に入らない。
 // 終わっていない step を探す範囲は、最後の利用者の入力（step_type が 14 の USER_INPUT）から後にする。agy が
 // 途中で終わった昔のターンの step は、RUNNING のまま残っていることがある。
 fn read_last_step(db: &Path) -> Option<antigravity::Step> {
@@ -117,7 +118,7 @@ fn read_last_step(db: &Path) -> Option<antigravity::Step> {
     let (status, metadata) = conn
         .query_row(
             "SELECT status, metadata FROM steps \
-             WHERE idx >= (SELECT COALESCE(MAX(idx), 0) FROM steps WHERE step_type = 15) \
+             WHERE idx >= (SELECT COALESCE(MAX(idx), 0) FROM steps WHERE step_type IN (14, 15)) \
              ORDER BY status = 9 DESC, idx DESC LIMIT 1",
             [],
             |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<Vec<u8>>>(1)?)),

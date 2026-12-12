@@ -125,10 +125,17 @@ function Get-RepoSlug {
 }
 
 function Save-Url([string]$Url, [string]$Path) {
+    # PowerShell 7 の Invoke-WebRequest は既定では待ち続けるので、止まった通信もやり直しへ回す。-TimeoutSec は
+    # 応答が返り始めるまでにかかる。受信の途中で止まったときの -OperationTimeoutSeconds は PowerShell 7.4 からしか
+    # 無いので、あるときだけ渡す。Windows PowerShell 5.1 は受信の途中の停止を既定の 5 分で打ち切る。
+    $timeouts = @{ TimeoutSec = 30 }
+    if ((Get-Command Invoke-WebRequest).Parameters.ContainsKey('OperationTimeoutSeconds')) {
+        $timeouts.OperationTimeoutSeconds = 30
+    }
     # 回線が不安定だと、応答を受け取る前に接続が切れることがあるので、3 回までやり直す。
     for ($attempt = 1; ; $attempt++) {
         try {
-            Invoke-WebRequest -Uri $Url -OutFile $Path -UseBasicParsing
+            Invoke-WebRequest -Uri $Url -OutFile $Path -UseBasicParsing @timeouts
             return 200
         } catch {
             $response = $_.Exception.Response

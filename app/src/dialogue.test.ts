@@ -27,9 +27,10 @@ describe("categoryFor", () => {
       ["done in 15 min", done(15), "done.long"],
       ["done without a turn start", s("done"), "done"],
       ["done with a turn start after the status", s("done", { turn_started_at: 200 * MIN }), "done"],
-      // StopFailure の error のうち利用制限を表すのは rate_limit だけである。
       ["rate_limit", s("error", { status_reason: "rate_limit" }), "error.rate_limit"],
-      ["overloaded", s("error", { status_reason: "overloaded" }), "error"],
+      ["OpenCode rate limit", s("error", { status_reason: "provider.rate_limit" }), "error.rate_limit"],
+      ["overloaded", s("error", { status_reason: "overloaded" }), "error.overloaded"],
+      ["Antigravity max_invocations", s("error", { status_reason: "max_invocations" }), "error.max_invocations"],
       ["error without a reason", s("error"), "error"],
     ];
     for (const [label, state, expected] of cases) {

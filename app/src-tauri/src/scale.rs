@@ -371,7 +371,13 @@ static DISPLAY_LOCK: Mutex<()> = Mutex::new(());
 
 fn update_display(home: &MarimoHome, edit: impl FnOnce(&mut Display)) -> io::Result<()> {
     let _guard = DISPLAY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut d = read_display(home);
+    // 既定値から作り直してよいのはファイルが無いときだけにする。手で書き損じたファイルや、Windows で
+    // 一時的に開けなかったファイルの上に一つの項目を書き戻すと、ほかの設定がすべて消える。
+    let mut d = match store::read_file(&home.display_file()) {
+        Ok(bytes) => serde_json::from_slice::<Display>(&bytes)?,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Display::default(),
+        Err(e) => return Err(e),
+    };
     edit(&mut d);
     store::write_json_durable(&home.display_file(), &d)
 }
