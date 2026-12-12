@@ -388,6 +388,9 @@ async function showCharacter(id: string): Promise<"shown" | "failed" | "supersed
   defaultDialogue = nextDialogue;
   if (shown) renderer.update(rendererInput(shown));
   await reloadDialogue();
+  // セリフを読む間に後の依頼が別のキャラクターを出し終えていれば、保存もそちらに任せる。後の依頼がまだ読み込み中か
+  // 失敗したときは、今出ているこのキャラクターを保存させる。
+  if (superseded() && characterId !== id) return "superseded";
   hits.schedule();
   return "shown";
 }
@@ -433,9 +436,8 @@ function setPanelDisplay(display: PanelDisplay): void {
   void invoke("set_panel_display", { display }).catch((e) => console.error("panel display", e));
 }
 
-function setBubbleSettings(next: BubbleSettings): void {
+function applyBubbleSettings(next: BubbleSettings): void {
   bubbleSettings = next;
-  void invoke("set_bubble_settings", { settings: next }).catch((e) => console.error("bubble settings", e));
   if (shown) bubbleModel.update(shown, dialogue);
   showSpeech();
   publishSettings();
@@ -523,15 +525,36 @@ async function handleSettingsRequest(request: SettingsRequest): Promise<void> {
     case "sync":
       await readAutostart();
       break;
-    case "display":
-      setPanelDisplay({ ...panelDisplay, ...request.patch });
+    case "display": {
+      const previous = panelDisplay;
+      const display = { ...previous, ...request.patch };
+      applyPanelDisplay(display);
+      try {
+        await invoke("set_panel_display", { display });
+      } catch (e) {
+        // 保存を待つ間に次の変更が反映されていれば、そちらを残す。
+        if (panelDisplay === display) applyPanelDisplay(previous);
+        failedSetting(t("表示の設定", "the display settings"), e);
+        publishSettings();
+      }
       return;
+    }
     case "display-preview":
       applyPanelLook({ ...panelDisplay, ...request.patch });
       return;
-    case "bubble":
-      setBubbleSettings({ ...bubbleSettings, ...request.patch });
+    case "bubble": {
+      const previous = bubbleSettings;
+      const next = { ...previous, ...request.patch };
+      applyBubbleSettings(next);
+      try {
+        await invoke("set_bubble_settings", { settings: next });
+      } catch (e) {
+        if (bubbleSettings === next) applyBubbleSettings(previous);
+        failedSetting(t("吹き出しの設定", "the bubble settings"), e);
+        publishSettings();
+      }
       return;
+    }
     case "character":
       await switchCharacter(request.id).catch((e) => failedSetting(t("キャラクター", "the character"), e));
       break;
@@ -867,9 +890,12 @@ async function start(): Promise<void> {
   await listen<Snapshot>("snapshot", (e) => queueSnapshot(e.payload));
   queueSnapshot(await invoke<Snapshot>("get_snapshot"));
   window.setInterval(redrawPanel, PANEL_REFRESH_MS);
-  void syncTrayStats();
+  // 作業中のセッションの区間は今まで続くものとして数えるので、最初のスナップショットを反映してから集計する。
+  void applying.then(() => {
+    void syncTrayStats();
+    syncActiveDays();
+  });
   window.setInterval(() => void syncTrayStats(), TRAY_STATS_MS);
-  syncActiveDays();
   window.setInterval(syncActiveDays, ACTIVE_DAYS_MS);
   holdRowsWhilePressed(panelElements.rows, redrawPanel);
   // 倍率の変更や行の増減で形が変わったら、クリックを受け取る領域を送り直す。

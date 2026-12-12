@@ -5,9 +5,10 @@ import type { Dialogue, SessionState, Status } from "./types";
 const SHORT_MS = 2 * 60 * 1000;
 const LONG_MS = 15 * 60 * 1000;
 
-// StopFailure の error のうち利用制限を表すのは rate_limit だけである（hooks のドキュメントの
-// StopFailure input に列挙された値のうち、overloaded はサーバー側の混雑、billing_error は請求の問題）。
-const ERROR_CATEGORIES: Record<string, string> = { rate_limit: "error.rate_limit" };
+// エラーの status_reason（Claude Code の StopFailure の error、Antigravity の小文字の terminationReason など）は
+// そのまま error.<値> の分類にし、セリフが無い分類は linesFor が error へ戻す。OpenCode は利用制限を
+// provider.rate_limit と呼ぶので、Claude Code の rate_limit と同じ分類に寄せる。
+const ERROR_REASON_ALIASES: Record<string, string> = { "provider.rate_limit": "rate_limit" };
 const WAITING_CATEGORIES: Record<string, string> = {
   permission: "waiting.permission",
   question: "waiting.question",
@@ -23,7 +24,10 @@ export function turnDuration(s: SessionState): number | null {
 export function categoryFor(s: SessionState): string {
   const status: Status = s.status;
   if (status === "waiting") return WAITING_CATEGORIES[s.status_reason ?? ""] ?? "waiting";
-  if (status === "error") return ERROR_CATEGORIES[s.status_reason ?? ""] ?? "error";
+  if (status === "error") {
+    const reason = s.status_reason;
+    return reason ? `error.${ERROR_REASON_ALIASES[reason] ?? reason}` : "error";
+  }
   if (status === "done") {
     const d = turnDuration(s);
     if (d === null) return "done";
