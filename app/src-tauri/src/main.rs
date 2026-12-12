@@ -149,7 +149,8 @@ fn relayout(app: &AppHandle, pos: (i32, i32)) -> ((i32, i32), window_pos::Corner
         y: pos.1,
         ..size
     };
-    let Some((next, moved)) = window_pos::settle(&window, rect, current, |c| {
+    let factor = window_pos::Screen::factor(&window);
+    let Some((next, moved)) = window_pos::settle(&window, rect, current, factor, |c| {
         scale::stage_rect_for(scale, aspect, c, frame)
     }) else {
         return (pos, current);
@@ -337,8 +338,15 @@ fn set_character(state: State<'_, AppState>, id: String) -> Result<(), String> {
 #[tauri::command]
 fn set_stage_aspect(app: AppHandle, state: State<'_, AppState>, aspect: f64) {
     let aspect = scale::clamp_aspect(aspect);
-    *state.aspect.lock().unwrap_or_else(|e| e.into_inner()) = aspect;
+    let previous = std::mem::replace(
+        &mut *state.aspect.lock().unwrap_or_else(|e| e.into_inner()),
+        aspect,
+    );
     resize(&app, state.scale(), aspect);
+    // フロントエンドは起動のたびに比を知らせてくる。変わっていなければ display.json に触れない。
+    if previous == aspect {
+        return;
+    }
     if let Err(e) = scale::save_aspect(&state.home, aspect) {
         eprintln!("marimo: cannot save stage aspect: {e}");
     }

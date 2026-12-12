@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use marimo_core::{Lang, MarimoHome, Provider, SessionState, Status, store};
+use marimo_core::{Lang, MarimoHome, SessionState, Status, store};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
@@ -9,6 +9,7 @@ use crate::scale::{self, Shortcuts};
 use crate::{AppState, acknowledged, focus, tray};
 
 /// 最優先セッションへの移動ショートカットが動いたとき、フロントエンドで既読と吹き出し閉じを揃える。
+/// 中身は移動したセッションの triggerKey（acknowledged::trigger_key）。
 pub const SHORTCUT_MARK_READ_EVENT: &str = "shortcut-mark-read";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +80,9 @@ pub fn init(app: &AppHandle, home: &MarimoHome) {
     ] {
         let Some(text) = raw else { continue };
         match text.parse::<Shortcut>() {
+            Ok(sc) if blocks_typing(&sc) => {
+                eprintln!("marimo: shortcut {text} has no Ctrl, Alt or Cmd; not registering it");
+            }
             Ok(sc) if !bindings.contains_key(&sc) => {
                 if let Err(e) = app.global_shortcut().register(sc) {
                     eprintln!("marimo: cannot register shortcut {text}: {e}");
@@ -157,6 +161,12 @@ fn normalize(s: Shortcuts) -> Shortcuts {
     }
 }
 
+// Shift だけか修飾キーの無い組み合わせを OS 全体に登録すると、どのアプリでもその文字が打てなくなる。
+fn blocks_typing(sc: &Shortcut) -> bool {
+    !sc.mods
+        .intersects(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SUPER)
+}
+
 fn parse_pair(s: &Shortcuts, lang: Lang) -> Result<Vec<(Shortcut, Action, String)>, String> {
     let mut out = Vec::new();
     for (raw, action) in [
@@ -170,11 +180,7 @@ fn parse_pair(s: &Shortcuts, lang: Lang) -> Result<Vec<(Shortcut, Action, String
                 format!("Could not parse shortcut \"{text}\"."),
             )
         })?;
-        // Shift だけか修飾キーの無い組み合わせを OS 全体に登録すると、どのアプリでもその文字が打てなくなる。
-        if !sc
-            .mods
-            .intersects(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SUPER)
-        {
+        if blocks_typing(&sc) {
             return Err(lang.pick(
                 format!("ショートカット「{text}」には Ctrl、Alt、Cmd（Windows キー）のいずれかを含めてください。Shift だけの組み合わせは、ほかのアプリで文字を打てなくなります。"),
                 format!("Shortcut \"{text}\" must include Ctrl, Alt or Cmd (the Windows key). A combination with only Shift would stop that character from being typed in other apps."),
@@ -194,8 +200,8 @@ fn parse_pair(s: &Shortcuts, lang: Lang) -> Result<Vec<(Shortcut, Action, String
 }
 
 /// 未読の要対応セッション（承認待ち→エラー→完了）のうち最優先のものへ移動する。
-/// ウィンドウを隠している間でも即座に反応できるよう、フォーカス自体は Rust 側で直接実行し、
-/// 既読と吹き出しの更新をフロントエンドへ知らせる。
+/// ウィンドウを隠している間は WebView が止まりうるので、フォーカスと完了・エラーの既読の記録は Rust 側で
+/// 直接行い、続けて押したときに次のセッションへ進めるようにする。吹き出しと表示の更新はフロントエンドへ知らせる。
 fn focus_urgent(app: &AppHandle) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
@@ -208,7 +214,18 @@ fn focus_urgent(app: &AppHandle) {
         return;
     };
     focus::run(focus::plan(&session));
-    let key = session_key(&session);
+    let key = acknowledged::trigger_key(&session);
+    if matches!(session.status, Status::Error | Status::Done) {
+        let keys: Vec<String> = {
+            let mut read = state.acknowledged.lock().unwrap_or_else(|e| e.into_inner());
+            read.insert(key.clone());
+            read.iter().cloned().collect()
+        };
+        tray::show_status(app, &snapshot);
+        if let Err(e) = acknowledged::save(&state.home, &keys) {
+            eprintln!("marimo: cannot save acknowledged: {e}");
+        }
+    }
     if let Err(e) = app.emit(SHORTCUT_MARK_READ_EVENT, key) {
         eprintln!("marimo: cannot send shortcut mark-read: {e}");
     }
@@ -223,21 +240,6 @@ fn pick_urgent<'a>(
         Status::Error | Status::Done => !read.contains(&acknowledged::trigger_key(s)),
         Status::Working | Status::Idle => false,
     })
-}
-
-fn session_key(s: &SessionState) -> String {
-    if s.provider == Provider::Claude {
-        s.session_id.clone()
-    } else {
-        let prefix = match s.provider {
-            Provider::Claude => "claude",
-            Provider::Codex => "codex",
-            Provider::Hermes => "hermes",
-            Provider::Opencode => "opencode",
-            Provider::Antigravity => "antigravity",
-        };
-        format!("{prefix}:{}", s.session_id)
-    }
 }
 
 #[cfg(test)]

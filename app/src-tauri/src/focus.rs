@@ -34,11 +34,11 @@ pub enum Target {
     App {
         bundle_id: String,
     },
-    /// Windows で記録した手がかり。editor はエディタの実行ファイルと作業フォルダのペアで、
+    /// Windows で記録した手がかり。editor は祖先のエディタのプロセスと作業フォルダのペアで、
     /// 試す順は editor、window、ancestors の近い順である。
     Windows {
         window: Option<WindowRef>,
-        editor: Option<(String, String)>,
+        editor: Option<(ProcessRef, String)>,
         ancestors: Vec<ProcessRef>,
     },
     /// Hermes の会話が行われているチャットや、デスクトップアプリの中の会話を開く URL。
@@ -204,7 +204,7 @@ fn windows_target(origin: Origin, cwd: Option<&str>) -> Target {
         let exe = ancestors
             .iter()
             .find(|p| WINDOWS_EDITORS.iter().any(|e| exe_name_is(&p.exe, e)));
-        folder.zip(exe).map(|(f, p)| (p.exe.clone(), f.to_owned()))
+        folder.zip(exe).map(|(f, p)| (p.clone(), f.to_owned()))
     } else {
         None
     };
@@ -387,12 +387,12 @@ fn pipe_to(
 #[cfg(windows)]
 fn focus_on_windows(
     window: Option<WindowRef>,
-    editor: Option<(String, String)>,
+    editor: Option<(ProcessRef, String)>,
     ancestors: Vec<ProcessRef>,
 ) {
     use marimo_core::winfocus;
-    if let Some((exe, folder)) = editor
-        && winfocus::open_folder_with(&exe, &folder)
+    if let Some((process, folder)) = editor
+        && winfocus::open_folder_with(&process, &folder)
     {
         return;
     }
@@ -404,7 +404,7 @@ fn focus_on_windows(
 
 // Windows の手がかりは Windows のフックしか記録しないので、ほかの OS ではここに来ない。
 #[cfg(not(windows))]
-fn focus_on_windows(_: Option<WindowRef>, _: Option<(String, String)>, _: Vec<ProcessRef>) {}
+fn focus_on_windows(_: Option<WindowRef>, _: Option<(ProcessRef, String)>, _: Vec<ProcessRef>) {}
 
 // tty はスクリプトに埋め込まず引数で渡し、文字列の引用の崩れを起こさないようにする。
 const TERMINAL_SCRIPT: &str = r#"
@@ -483,7 +483,7 @@ on run argv
       repeat with t in terminals
         set n to name of t
         set bare to n
-        if n contains " " then set bare to text ((offset of " " in n) + 1) thru -1 of n
+        if n contains " " and (offset of " " in n) < (length of n) then set bare to text ((offset of " " in n) + 1) thru -1 of n
         if n is wanted or bare is wanted or n starts with tagged or bare starts with tagged then
           focus t
           activate
@@ -774,7 +774,7 @@ mod tests {
         };
         assert_eq!(
             editor,
-            Some((cursor.to_owned(), r"C:\Users\user\proj".to_owned()))
+            Some((process(4300, cursor), r"C:\Users\user\proj".to_owned()))
         );
 
         // TERM_PROGRAM が vscode でなければ、祖先にエディタがあってもフォルダは開かない。

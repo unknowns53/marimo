@@ -309,10 +309,18 @@ function selectTraySession(key: string): void {
   if (session) selectSession(session);
 }
 
-// グローバルショートカットが Rust 側でフォーカス移動したあと、既読と吹き出しの更新だけを揃える。
+// グローバルショートカットが Rust 側でフォーカス移動したあと、既読と吹き出しの更新だけを揃える。key は triggerKey で、
+// 完了とエラーなら Rust が既に既読へ加えて保存している。ここで持つスナップショットが古くて同じトリガーの行が
+// 無くても加えておく。加えないと、次に set_acknowledged で送る集合から落ちて、Rust の既読を取り消す。
 function markShortcutSessionRead(key: string): void {
-  const session = shown?.sessions.find((s) => sessionKey(s) === key);
-  if (session) markRead(session);
+  const session = shown?.sessions.find((s) => triggerKey(s) === key);
+  if (session) {
+    markRead(session);
+    return;
+  }
+  acknowledged.add(key);
+  if (bubbleModel.view?.key === key) bubbleModel.dismiss();
+  refreshAcknowledged();
 }
 
 // 承認待ちは、解決するまで残す行なので対象にしない。
